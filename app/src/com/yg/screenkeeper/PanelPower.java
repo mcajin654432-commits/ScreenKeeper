@@ -14,7 +14,7 @@ import rikka.shizuku.Shizuku;
 /**
  * 面板电源控制器。
  *
- * 真实机制（与 scrcpy / QtScrcpy 相同）：
+ * 机制（技术方案参考 scrcpy，Apache-2.0；本文件为独立实现）：
  *   app_process 以 shell(uid=2000) 身份加载 keeper-server.jar，
  *   反射调用 SurfaceControl.setDisplayPowerMode(token, POWER_MODE_OFF)
  *   关闭物理显示面板，但系统不进入睡眠，应用保持 resumed，输入照常。

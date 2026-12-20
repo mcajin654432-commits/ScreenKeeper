@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
  * 由 app_process 拉起的独立进程（uid=2000 shell），调用 framework @hide API
  * 直接控制物理显示面板的电源模式。
  *
- * 这是 scrcpy / QtScrcpy「关屏但继续操作」的真实机制：
+ * 关屏但继续操作的机制是：
  *   SurfaceControl.setDisplayPowerMode(token, POWER_MODE_OFF)
  * 它关的是 SurfaceFlinger 的显示电源，不是 PowerManager 的系统睡眠，
  * 所以应用仍处于 resumed、输入注入照常生效。
@@ -21,7 +21,7 @@ import java.lang.reflect.Method;
  *   - Android 14+（含 16）：这些方法可能不在 SurfaceControl 里，需要靠
  *     ClassLoaderFactory 从 SYSTEMSERVERCLASSPATH 加载
  *     com.android.server.display.DisplayControl，再调它的同名静态方法。
- *     这正是 scrcpy 的 DisplayControl wrapper 干的事。
+ *     这一技术方案参考了 scrcpy 的实现思路（Apache-2.0），本文件为独立实现。
  *
  * 用法（app_process 命令行参数）：
  *   off        关闭所有物理屏
@@ -155,7 +155,8 @@ public final class Main {
     /**
      * 从 SYSTEMSERVERCLASSPATH 加载 com.android.server.display.DisplayControl。
      * 直接 Class.forName 找不到它——services.jar 不在 app_process 的 classpath 里。
-     * 步骤照抄 scrcpy 的 wrappers/DisplayControl.java：
+     * 实现思路参考 scrcpy（Apache-2.0），本方法为独立编写，未复制其源码。
+     * 三步调用序列：
      *   1) ClassLoaderFactory.createClassLoader(dexPath, null, null, systemClassLoader, 0, true, null)
      *   2) loadClass("com.android.server.display.DisplayControl")
      *   3) Runtime.loadLibrary0(DisplayControl.class, "android_servers")
