@@ -1,0 +1,27 @@
+# 构建产物
+build/
+*.apk
+*.idsig
+
+# 签名文件（绝对不要提交）
+keystore.jks
+*.jks
+*.keystore
+
+# 依赖二进制
+libs/*.aar
+libs/x/
+libs/jars/
+
+# 日志
+*.log
+
+# IDE
+.idea/
+*.iml
+.gradle/
+local.properties
+
+# 系统文件
+.DS_Store
+Thumbs.db

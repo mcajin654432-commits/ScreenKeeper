@@ -1,0 +1,151 @@
+package com.yg.screenkeeper;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 配置项集中放这里，服务与界面共用。 */
+public final class Prefs {
+
+    public static final String NAME = "screenkeeper";
+
+    public static final String KEY_TARGET = "target_pkg";
+    public static final String KEY_PACKAGES = "pkg_list";
+    public static final String KEY_AUTO_FRONT = "auto_front";
+    public static final String KEY_INTERVAL = "interval";
+    public static final String KEY_SAVED_BRIGHTNESS = "saved_brightness";
+    public static final String KEY_SAVED_TIMEOUT = "saved_timeout";
+    /** 用户按电源键退出过：在用户手动重新开始守护之前，不再施加任何保活 */
+    public static final String KEY_KEEPALIVE_REVOKED = "keepalive_revoked";
+    /** 方向锁定设置快照 */
+    public static final String KEY_SAVED_ACCEL_ROT = "saved_accel_rot";
+    public static final String KEY_SAVED_USER_ROT = "saved_user_rot";
+    /** 首次引导页是否已完成 */
+    public static final String KEY_GUIDE_DONE = "guide_done";
+    /** 息屏最长时间（分钟）；0 = 无限制 */
+    public static final String KEY_HOLD_MINUTES = "hold_minutes";
+
+    private Prefs() {
+    }
+
+    public static SharedPreferences get(Context c) {
+        return c.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE);
+    }
+
+    /* ==================== 当前生效目标 ==================== */
+
+    public static String target(Context c) {
+        return get(c).getString(KEY_TARGET, "");
+    }
+
+    public static void setTarget(Context c, String pkg) {
+        get(c).edit().putString(KEY_TARGET, pkg == null ? "" : pkg).apply();
+    }
+
+    /* ==================== 包名列表 ==================== */
+
+    /**
+     * 全部包名（换行分隔存 SharedPreferences）。
+     * 空列表时回落到旧的单目标，保证从 1.2 升级上来的数据不丢。
+     */
+    public static List<String> packages(Context c) {
+        String raw = get(c).getString(KEY_PACKAGES, "");
+        List<String> out = new ArrayList<>();
+        if (raw != null && !raw.isEmpty()) {
+            for (String line : raw.split("\n")) {
+                String s = line.trim();
+                if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            }
+        }
+        if (out.isEmpty()) {
+            String legacy = target(c);
+            if (legacy != null && !legacy.isEmpty()) out.add(legacy);
+        }
+        // 只保留一个目标：多目标会让"谁在前台算正常"无法判定
+        if (out.size() > 1) {
+            List<String> one = new ArrayList<>();
+            one.add(out.get(0));
+            return one;
+        }
+        return out;
+    }
+
+    private static void savePackages(Context c, List<String> list) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(s);
+        }
+        get(c).edit().putString(KEY_PACKAGES, sb.toString()).apply();
+    }
+
+    /**
+     * 设置唯一的目标应用。新包名直接替换旧的，不做累加。
+     *
+     * 为什么只能一个：息屏守护 + 自动拉回前台这两件事都以"当前目标"为前提，
+     * 多个目标时"谁在前台算正常"就说不清，来回切换必然打架。
+     */
+    public static void addPackage(Context c, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        List<String> list = new ArrayList<>();
+        list.add(pkg);
+        savePackages(c, list);
+        setTarget(c, pkg);
+    }
+
+    public static void removePackage(Context c, String pkg) {
+        List<String> list = packages(c);
+        if (!list.remove(pkg)) return;
+        savePackages(c, list);
+        // 删掉的正好是当前目标，就顺延到第一个；列表空了就清空
+        if (pkg.equals(target(c))) {
+            setTarget(c, list.isEmpty() ? "" : list.get(0));
+        }
+    }
+
+    /* ==================== 其它 ==================== */
+
+    public static boolean autoFront(Context c) {
+        return get(c).getBoolean(KEY_AUTO_FRONT, true);
+    }
+
+    public static void setAutoFront(Context c, boolean v) {
+        get(c).edit().putBoolean(KEY_AUTO_FRONT, v).apply();
+    }
+
+    /** 保活是否已被用户撤销（按电源键退出过） */
+    public static boolean keepAliveRevoked(Context c) {
+        return get(c).getBoolean(KEY_KEEPALIVE_REVOKED, false);
+    }
+
+    public static void setKeepAliveRevoked(Context c, boolean v) {
+        get(c).edit().putBoolean(KEY_KEEPALIVE_REVOKED, v).apply();
+    }
+
+    public static boolean guideDone(Context c) {
+        return get(c).getBoolean(KEY_GUIDE_DONE, false);
+    }
+
+    public static void setGuideDone(Context c, boolean v) {
+        get(c).edit().putBoolean(KEY_GUIDE_DONE, v).apply();
+    }
+
+    /** 息屏最长时间（分钟），0 表示无限制 */
+    public static int holdMinutes(Context c) {
+        return get(c).getInt(KEY_HOLD_MINUTES, 30);
+    }
+
+    public static void setHoldMinutes(Context c, int min) {
+        get(c).edit().putInt(KEY_HOLD_MINUTES, Math.max(0, min)).apply();
+    }
+
+    public static int interval(Context c) {
+        return get(c).getInt(KEY_INTERVAL, 15);
+    }
+
+    public static void setInterval(Context c, int sec) {
+        get(c).edit().putInt(KEY_INTERVAL, sec).apply();
+    }
+}
