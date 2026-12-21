@@ -1,6 +1,7 @@
 package com.yg.screenkeeper;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -8,6 +9,7 @@ import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -20,6 +22,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -53,6 +56,8 @@ public class MainActivity extends Activity {
     private static final int C_OK = 0xFF8FE388;
     private static final int C_ERR = 0xFFFF8A80;
     private static final int C_PRIMARY = 0xFF12467A;
+    private static final int C_ON_PRIMARY = 0xFF0B1220;
+    private static final int C_INPUT = 0xFF1B2839;
 
     private static final String[] TAB_NAMES = {"息屏守护", "日志", "设置"};
     private static final int[] TAB_ICONS = {
@@ -438,7 +443,12 @@ public class MainActivity extends Activity {
                     }, 600);
                 } else {
                     if (!checkReady()) return;
-                    showHoldDurationDialog();
+                    // 时长只在首次设置，之后直接进须知
+                    if (Prefs.holdConfigured(MainActivity.this)) {
+                        showNoticeDialog();
+                    } else {
+                        showHoldDurationDialog();
+                    }
                 }
             }
         });
@@ -661,26 +671,6 @@ public class MainActivity extends Activity {
             }
         }));
 
-        // 系统授权
-        LinearLayout card5 = card(root, "系统授权");
-        LinearLayout row5 = row(card5);
-        row5.addView(btn("通知权限", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
-                startActivity(i);
-            }
-        }));
-        row5.addView(btn("电池白名单", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:" + getPackageName()));
-                startActivity(i);
-            }
-        }));
-
         return scroll;
     }
 
@@ -791,76 +781,174 @@ public class MainActivity extends Activity {
         }, "log-export").start();
     }
 
+    /* ==================== 深色卡片弹窗（与包名弹窗同一套样式） ==================== */
+
+    /**
+     * 统一的深色卡片弹窗。
+     * 样式对齐 PackageDialog：透明窗背景 + 24dp 外边距 + 圆角卡片 + 双按钮。
+     */
+    private Dialog cardDialog(String title, String message, View extra,
+                              String okText, final Runnable onOk,
+                              String cancelText, final Runnable onCancel) {
+        final Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Window w = d.getWindow();
+        if (w != null) w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+
+        int margin = dp(24);
+        FrameLayout outer = new FrameLayout(this);
+        outer.setPadding(margin, margin, margin, margin);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(bg(C_CARD, 16, this));
+        card.setPadding(margin, margin, margin, margin);
+        outer.addView(card, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(16);
+        t.setTextColor(C_TITLE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(t);
+
+        if (message != null && !message.isEmpty()) {
+            TextView m = new TextView(this);
+            m.setText(message);
+            m.setTextSize(13);
+            m.setTextColor(C_MUTED);
+            m.setLineSpacing(dp(4), 1f);
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-1, -2);
+            mlp.setMargins(0, dp(10), 0, 0);
+            card.addView(m, mlp);
+        }
+
+        if (extra != null) {
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, -2);
+            elp.setMargins(0, dp(14), 0, 0);
+            card.addView(extra, elp);
+        }
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
+        blp.setMargins(0, dp(18), 0, 0);
+        card.addView(btns, blp);
+
+        if (cancelText != null) {
+            TextView cancel = new TextView(this);
+            cancel.setText(cancelText);
+            cancel.setTextSize(14);
+            cancel.setTextColor(C_TITLE);
+            cancel.setGravity(Gravity.CENTER);
+            cancel.setBackground(strokeBg(C_INPUT, 0xFF243449, 12, this));
+            cancel.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    d.dismiss();
+                    if (onCancel != null) onCancel.run();
+                }
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            clp.setMargins(0, 0, dp(10), 0);
+            btns.addView(cancel, clp);
+        }
+
+        TextView ok = new TextView(this);
+        ok.setText(okText);
+        ok.setTextSize(14);
+        ok.setTextColor(C_ON_PRIMARY);
+        ok.setGravity(Gravity.CENTER);
+        ok.setBackground(bg(C_PRIMARY, 12, this));
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                d.dismiss();
+                if (onOk != null) onOk.run();
+            }
+        });
+        btns.addView(ok, new LinearLayout.LayoutParams(0, dp(46), 1f));
+
+        d.setContentView(outer);
+        Window w2 = d.getWindow();
+        if (w2 != null) {
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.85);
+            w2.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        d.show();
+        return d;
+    }
+
     /** 弹窗 1：设置息屏时长 */
     private void showHoldDurationDialog() {
-        final EditText et = new EditText(this);
-        et.setInputType(InputType.TYPE_CLASS_NUMBER);
-        int cur = Prefs.holdMinutes(this);
-        et.setText(String.valueOf(cur > 0 ? cur : 0));
-        et.setTextColor(C_TITLE);
-        et.setTextSize(14);
-        et.setBackground(strokeBg(C_BG, 0xFF243449, 8, this));
-        et.setPadding(dp(12), dp(10), dp(12), dp(10));
-
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
 
         TextView tip = new TextView(this);
-        tip.setText("息屏时长（分钟，0 = 无限制）");
+        tip.setText("分钟（0 = 无限制）");
         tip.setTextColor(C_MUTED);
-        tip.setTextSize(12);
+        tip.setTextSize(11);
         box.addView(tip);
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, 0);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.setMargins(0, dp(8), 0, 0);
+        box.addView(row, rlp);
+
+        final EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        int cur = Prefs.holdMinutes(this);
+        et.setText(String.valueOf(cur > 0 ? cur : 0));
+        et.setTextColor(C_TEXT);
+        et.setTextSize(14);
+        et.setBackground(bg(C_INPUT, 10, this));
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
         row.addView(et, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(72), dp(40));
-        rlp.setMargins(dp(8), 0, 0, 0);
-        row.addView(btn("无限制", new View.OnClickListener() {
+        TextView unlimited = new TextView(this);
+        unlimited.setText("无限制");
+        unlimited.setTextSize(13);
+        unlimited.setTextColor(C_ACCENT);
+        unlimited.setGravity(Gravity.CENTER);
+        unlimited.setBackground(bg(0xFF1B2B40, 10, this));
+        unlimited.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 et.setText("0");
             }
-        }), rlp);
-        box.addView(row);
+        });
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(78), dp(42));
+        ulp.setMargins(dp(10), 0, 0, 0);
+        row.addView(unlimited, ulp);
 
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("设置息屏时长")
-                .setView(box)
-                .setPositiveButton("下一步", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
-                        try {
-                            int m = Integer.parseInt(et.getText().toString().trim());
-                            Prefs.setHoldMinutes(MainActivity.this, Math.max(0, Math.min(1440, m)));
-                        } catch (Throwable ignored) {
-                        }
-                        showNoticeDialog();
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        cardDialog("设置息屏时长", null, box, "下一步", new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    int m = Integer.parseInt(et.getText().toString().trim());
+                    Prefs.setHoldMinutes(MainActivity.this, Math.max(0, Math.min(1440, m)));
+                } catch (Throwable ignored) {
+                }
+                Prefs.setHoldConfigured(MainActivity.this, true);
+                showNoticeDialog();
+            }
+        }, "取消", null);
     }
 
     /** 弹窗 2：使用须知 */
     private void showNoticeDialog() {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("使用须知")
-                .setMessage("息屏后，按两次电源键即可唤醒屏幕并退出守护。\n\n"
-                        + "息屏期间系统处于唤醒状态，但显示面板已断电。\n\n"
-                        + "点击「确定」开始息屏保活。")
-                .setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
+        cardDialog("使用须知",
+                "息屏后，按两次电源键即可唤醒屏幕并退出守护。\n\n"
+                        + "息屏期间系统处于唤醒状态，但显示面板已断电。",
+                null, "确定", new Runnable() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
+                    public void run() {
                         startKeepNow();
                     }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                }, "取消", null);
     }
 
     private void startKeepNow() {
@@ -875,17 +963,14 @@ public class MainActivity extends Activity {
 
     /** 仅关面板测试的确认弹窗 */
     private void showTestConfirm() {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("仅关面板测试")
-                .setMessage("将关闭物理显示面板 3 秒，3 秒后自动恢复亮屏。")
-                .setPositiveButton("开始测试", new android.content.DialogInterface.OnClickListener() {
+        cardDialog("仅关面板测试",
+                "将关闭物理显示面板 3 秒，3 秒后自动恢复亮屏。",
+                null, "开始测试", new Runnable() {
                     @Override
-                    public void onClick(android.content.DialogInterface d, int w) {
+                    public void run() {
                         runPanelTest();
                     }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                }, "取消", null);
     }
 
     private void runPanelTest() {

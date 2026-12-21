@@ -26,6 +26,8 @@ public final class Prefs {
     public static final String KEY_GUIDE_DONE = "guide_done";
     /** 息屏最长时间（分钟）；0 = 无限制 */
     public static final String KEY_HOLD_MINUTES = "hold_minutes";
+    /** 是否已设置过息屏时长（首次点开始才弹设置框） */
+    public static final String KEY_HOLD_CONFIGURED = "hold_configured";
 
     private Prefs() {
     }
@@ -135,6 +137,14 @@ public final class Prefs {
     /** 息屏最长时间（分钟），0 表示无限制 */
     public static int holdMinutes(Context c) {
         return get(c).getInt(KEY_HOLD_MINUTES, 30);
+    }
+
+    public static boolean holdConfigured(Context c) {
+        return get(c).getBoolean(KEY_HOLD_CONFIGURED, false);
+    }
+
+    public static void setHoldConfigured(Context c, boolean v) {
+        get(c).edit().putBoolean(KEY_HOLD_CONFIGURED, v).apply();
     }
 
     public static void setHoldMinutes(Context c, int min) {
