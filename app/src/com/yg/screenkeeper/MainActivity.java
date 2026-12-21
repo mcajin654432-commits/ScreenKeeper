@@ -438,13 +438,7 @@ public class MainActivity extends Activity {
                     }, 600);
                 } else {
                     if (!checkReady()) return;
-                    KeepService.start(MainActivity.this, 0);
-                    ui.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            refresh();
-                        }
-                    }, 1200);
+                    showHoldDurationDialog();
                 }
             }
         });
@@ -663,15 +657,7 @@ public class MainActivity extends Activity {
                     toast("先给 Shizuku 授权");
                     return;
                 }
-                Shell.Result r = PanelPower.offOnce(MainActivity.this);
-                toast(r.ok() ? "已关，3 秒后自动亮" : "失败");
-                ui.postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        PanelPower.onOnce(MainActivity.this);
-                        refresh();
-                    }
-                }, 3000);
+                showTestConfirm();
             }
         }));
 
@@ -805,6 +791,120 @@ public class MainActivity extends Activity {
         }, "log-export").start();
     }
 
+    /** 弹窗 1：设置息屏时长 */
+    private void showHoldDurationDialog() {
+        final EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        int cur = Prefs.holdMinutes(this);
+        et.setText(String.valueOf(cur > 0 ? cur : 0));
+        et.setTextColor(C_TITLE);
+        et.setTextSize(14);
+        et.setBackground(strokeBg(C_BG, 0xFF243449, 8, this));
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+
+        TextView tip = new TextView(this);
+        tip.setText("息屏时长（分钟，0 = 无限制）");
+        tip.setTextColor(C_MUTED);
+        tip.setTextSize(12);
+        box.addView(tip);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, 0);
+        row.addView(et, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(72), dp(40));
+        rlp.setMargins(dp(8), 0, 0, 0);
+        row.addView(btn("无限制", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                et.setText("0");
+            }
+        }), rlp);
+        box.addView(row);
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("设置息屏时长")
+                .setView(box)
+                .setPositiveButton("下一步", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        try {
+                            int m = Integer.parseInt(et.getText().toString().trim());
+                            Prefs.setHoldMinutes(MainActivity.this, Math.max(0, Math.min(1440, m)));
+                        } catch (Throwable ignored) {
+                        }
+                        showNoticeDialog();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** 弹窗 2：使用须知 */
+    private void showNoticeDialog() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("使用须知")
+                .setMessage("息屏后，按一次电源键即可唤醒屏幕并退出守护。\n\n"
+                        + "息屏期间系统处于唤醒状态，但显示面板已断电。\n\n"
+                        + "点击「确定」开始息屏保活。")
+                .setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        startKeepNow();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void startKeepNow() {
+        KeepService.start(this, 0);
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                refresh();
+            }
+        }, 1200);
+    }
+
+    /** 仅关面板测试的确认弹窗 */
+    private void showTestConfirm() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("仅关面板测试")
+                .setMessage("将关闭物理显示面板 3 秒，3 秒后自动恢复亮屏。")
+                .setPositiveButton("开始测试", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        runPanelTest();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void runPanelTest() {
+        Shell.Result r = PanelPower.offOnce(this);
+        if (!r.ok()) {
+            toast("失败");
+            return;
+        }
+        toast("已关，3 秒后自动亮");
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                PanelPower.onOnce(MainActivity.this);
+                refresh();
+            }
+        }, 3000);
+    }
+
+    /** 息屏时长说明 */
     private void updateHoldHint() {
         if (tvHoldHint == null) return;
         int m = Prefs.holdMinutes(this);

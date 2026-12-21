@@ -51,6 +51,8 @@ public class GuideActivity extends Activity {
     private TextView tvStep2;
     private TextView tvStep3;
     private TextView tvStep4;
+    private TextView tvStep5;
+    private TextView tvStep6;
     private Button btnAction;
     private Button btnSkip;
 
@@ -144,11 +146,17 @@ public class GuideActivity extends Activity {
         tvStep2 = step(root, "2", "授予本应用 Shizuku 权限",
                 "点下面的按钮，在 Shizuku 弹窗里选「允许」。\n没有这一步就无法关面板。");
 
-        tvStep3 = step(root, "3", "允许通知",
+        tvStep3 = step(root, "3", "加入电池优化白名单",
+                "防止系统在息屏时把本 App 杀掉。\n这一步不强制，但强烈建议做。");
+
+        tvStep4 = step(root, "4", "允许通知",
                 "息屏守护会挂一条常驻通知，用于随时停止。\nAndroid 13 以上需要单独授权。");
 
-        tvStep4 = step(root, "4", "加入电池优化白名单",
-                "防止系统在息屏时把本 App 杀掉。\n这一步不强制，但强烈建议做。");
+        tvStep5 = step(root, "5", "悬浮窗权限",
+                "用于在锁屏上显示状态提示。\n部分机型需要单独授权才能正常工作。");
+
+        tvStep6 = step(root, "6", "应用列表权限",
+                "用于读取已安装应用，供你选择要保活的目标应用。");
 
         // 底部按钮
         btnAction = new Button(this);
@@ -244,20 +252,28 @@ public class GuideActivity extends Activity {
         }
         boolean notifyOk = hasNotify();
         boolean batteryOk = ignoredBattery();
+        boolean overlayOk = hasOverlay();
+        boolean appListOk = hasAppList();
 
         setState(tvStep1, shizukuRunning, shizukuRunning ? "已运行" : "未运行");
         setState(tvStep2, shizukuGranted, shizukuGranted ? "已授权" : "未授权");
-        setState(tvStep3, notifyOk, notifyOk ? "已允许" : "未允许");
-        setState(tvStep4, batteryOk, batteryOk ? "已加入" : "未加入");
+        setState(tvStep3, batteryOk, batteryOk ? "已加入" : "未加入");
+        setState(tvStep4, notifyOk, notifyOk ? "已允许" : "未允许");
+        setState(tvStep5, overlayOk, overlayOk ? "已允许" : "未允许");
+        setState(tvStep6, appListOk, appListOk ? "已允许" : "未允许");
 
         if (!shizukuRunning) {
             btnAction.setText("去启动 Shizuku");
         } else if (!shizukuGranted) {
             btnAction.setText("申请 Shizuku 权限");
-        } else if (!notifyOk) {
-            btnAction.setText("允许通知");
         } else if (!batteryOk) {
             btnAction.setText("加入电池优化白名单");
+        } else if (!notifyOk) {
+            btnAction.setText("允许通知");
+        } else if (!overlayOk) {
+            btnAction.setText("允许悬浮窗");
+        } else if (!appListOk) {
+            btnAction.setText("允许应用列表");
         } else {
             btnAction.setText("全部就绪，进入应用");
         }
@@ -275,6 +291,27 @@ public class GuideActivity extends Activity {
             return checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     == android.content.pm.PackageManager.PERMISSION_GRANTED;
         } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** 悬浮窗权限 */
+    private boolean hasOverlay() {
+        try {
+            return Settings.canDrawOverlays(this);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 应用列表权限：Android 11+ 用 QUERY_ALL_PACKAGES 权限，低版本自动拥有 */
+    private boolean hasAppList() {
+        try {
+            if (Build.VERSION.SDK_INT < 30) return true;
+            return checkSelfPermission("android.permission.QUERY_ALL_PACKAGES")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            // 有些 ROM 不支持该权限查询，视为已拥有
             return true;
         }
     }
@@ -311,6 +348,16 @@ public class GuideActivity extends Activity {
             }
             return;
         }
+        if (!ignoredBattery()) {
+            try {
+                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Throwable t) {
+                toast("请手动在电池设置里允许后台运行");
+            }
+            return;
+        }
         if (!hasNotify()) {
             try {
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -321,13 +368,21 @@ public class GuideActivity extends Activity {
             }
             return;
         }
-        if (!ignoredBattery()) {
+        if (!hasOverlay()) {
             try {
-                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + getPackageName()));
                 startActivity(i);
             } catch (Throwable t) {
-                toast("请手动在电池设置里允许后台运行");
+                toast("请到设置里允许悬浮窗");
+            }
+            return;
+        }
+        if (!hasAppList()) {
+            try {
+                requestPermissions(new String[]{"android.permission.QUERY_ALL_PACKAGES"}, 2003);
+            } catch (Throwable t) {
+                toast("请到设置里允许读取应用列表");
             }
             return;
         }
