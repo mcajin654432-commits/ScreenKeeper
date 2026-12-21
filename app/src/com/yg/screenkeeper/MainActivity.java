@@ -850,7 +850,7 @@ public class MainActivity extends Activity {
     private void showNoticeDialog() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle("使用须知")
-                .setMessage("息屏后，按一次电源键即可唤醒屏幕并退出守护。\n\n"
+                .setMessage("息屏后，按两次电源键即可唤醒屏幕并退出守护。\n\n"
                         + "息屏期间系统处于唤醒状态，但显示面板已断电。\n\n"
                         + "点击「确定」开始息屏保活。")
                 .setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
