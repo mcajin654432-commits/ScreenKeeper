@@ -23,6 +23,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -54,6 +55,9 @@ public class MainActivity extends Activity {
     private static final int C_PRIMARY = 0xFF12467A;
 
     private static final String[] TAB_NAMES = {"息屏守护", "日志", "设置"};
+    private static final int[] TAB_ICONS = {
+            R.drawable.ic_tab_home, R.drawable.ic_tab_log, R.drawable.ic_tab_settings
+    };
 
     private static final int TAB_HOME = 0;
     private static final int TAB_LOG = 1;
@@ -78,6 +82,7 @@ public class MainActivity extends Activity {
     /* 主页控件 */
     private TextView tvState;
     private TextView tvTarget;
+    private ImageView ivTargetIcon;
     private TextView tvShizukuMini;
     private Button btnStart;
 
@@ -246,6 +251,13 @@ public class MainActivity extends Activity {
         bar.setBackgroundColor(C_CARD);
         bar.setPadding(dp(20), 0, dp(20), 0);
 
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_logo);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        llp.setMargins(0, 0, dp(10), 0);
+        bar.addView(logo, llp);
+
         topTitle = new TextView(this);
         topTitle.setTextSize(17);
         topTitle.setTextColor(C_TITLE);
@@ -276,15 +288,23 @@ public class MainActivity extends Activity {
                 }
             });
 
-            // 短横线：固定宽度，靠父容器居中
+            // 短横线：选中指示，固定宽度居中
             View dot = new View(this);
             dot.setBackground(bg(C_MUTED, 8, this));
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(18), dp(3));
-            dlp.setMargins(0, 0, 0, dp(5));
+            dlp.setMargins(0, 0, 0, dp(4));
             dlp.gravity = Gravity.CENTER_HORIZONTAL;
             item.addView(dot, dlp);
 
-            // 文字：占满宽度 + 自身居中，保证和短横线同轴
+            // 图标：文字上方
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(TAB_ICONS[i]);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            ilp.gravity = Gravity.CENTER_HORIZONTAL;
+            item.addView(icon, ilp);
+
+            // 文字
             TextView t = new TextView(this);
             t.setText(names[i]);
             t.setTextSize(11);
@@ -316,8 +336,11 @@ public class MainActivity extends Activity {
             boolean sel = i == idx;
             if (navItems[i] != null) {
                 LinearLayout item = navItems[i];
-                TextView label = (TextView) item.getChildAt(1);
+                // 子控件顺序：dot(0), icon(1), label(2)
+                TextView label = (TextView) item.getChildAt(2);
                 label.setTextColor(sel ? C_ACCENT : C_MUTED);
+                ImageView icon = (ImageView) item.getChildAt(1);
+                icon.setColorFilter(sel ? C_ACCENT : C_MUTED);
                 View dot = item.getChildAt(0);
                 dot.setBackground(bg(sel ? C_ACCENT : C_MUTED, 8, this));
             }
@@ -351,13 +374,27 @@ public class MainActivity extends Activity {
         tvShizukuMini.setPadding(0, 0, 0, dp(4));
         card.addView(tvShizukuMini);
 
-        // 目标应用卡
+        // 目标应用卡：图标 + 文字一行
         LinearLayout card2 = card(root, "目标应用");
+        LinearLayout targetRow = new LinearLayout(this);
+        targetRow.setOrientation(LinearLayout.HORIZONTAL);
+        targetRow.setGravity(Gravity.CENTER_VERTICAL);
+        targetRow.setPadding(0, dp(8), 0, dp(10));
+
+        ivTargetIcon = new ImageView(this);
+        ivTargetIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        iconLp.setMargins(0, 0, dp(12), 0);
+        targetRow.addView(ivTargetIcon, iconLp);
+
         tvTarget = new TextView(this);
         tvTarget.setTextSize(13);
         tvTarget.setTextColor(C_TEXT);
-        tvTarget.setPadding(0, dp(8), 0, dp(10));
-        card2.addView(tvTarget);
+        tvTarget.setLineSpacing(dp(2), 1f);
+        targetRow.addView(tvTarget, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        card2.addView(targetRow);
 
         LinearLayout row2 = row(card2);
         row2.addView(btn("选择应用", new View.OnClickListener() {
@@ -819,12 +856,24 @@ public class MainActivity extends Activity {
             if (target.isEmpty()) {
                 tvTarget.setText("未设置");
                 tvTarget.setTextColor(C_ERR);
+                if (ivTargetIcon != null) {
+                    ivTargetIcon.setImageDrawable(null);
+                    ivTargetIcon.setBackground(null);
+                }
             } else {
                 String label = target;
                 try {
                     ApplicationInfo ai = getPackageManager().getApplicationInfo(target, 0);
                     label = getPackageManager().getApplicationLabel(ai) + "\n" + target;
+                    // 目标应用图标
+                    if (ivTargetIcon != null) {
+                        ivTargetIcon.setImageDrawable(getPackageManager().getApplicationIcon(ai));
+                    }
                 } catch (Throwable ignored) {
+                    // 图标取不到就给个默认占位
+                    if (ivTargetIcon != null) {
+                        ivTargetIcon.setImageResource(R.drawable.ic_tab_home);
+                    }
                 }
                 tvTarget.setText(label);
                 tvTarget.setTextColor(C_TEXT);

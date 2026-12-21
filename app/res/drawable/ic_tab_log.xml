@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 日志图标：文档 + 行 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#4CC2FF"
+        android:pathData="M6,2h9l5,5v13a2,2 0,0 1,-2,2H6a2,2 0,0 1,-2,-2V4a2,2 0,0 1,2,-2z" />
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M8.5,9h7.5v1.8h-7.5zM8.5,12h7.5v1.8h-7.5zM8.5,15h5v1.8h-5z" />
+</vector>
