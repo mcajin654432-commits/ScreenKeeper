@@ -184,17 +184,77 @@ public final class DisplayController {
     }
 
     /** 拉起目标应用（有 launcher intent 就用 monkey，否则解析 activity 再 am start） */
-    public static Shell.Result launch(String pkg) {
+    /**
+     * 拉起目标应用。
+     *
+     * @param mode 0 = monkey 模糊启动（默认），1 = 解析出精确 Activity 再 am start
+     */
+    public static Shell.Result launch(String pkg, int mode) {
+        return launch(pkg, mode, null);
+    }
+
+    /**
+     * 拉起目标应用。
+     *
+     * @param mode 0 = monkey 模糊启动（默认），1 = 解析出精确 Activity 再 am start
+     * @param savedActivity 通过无障碍抓到的当前 Activity（类名），非空时优先用它
+     */
+    public static Shell.Result launch(String pkg, int mode, String savedActivity) {
         if (pkg == null || pkg.isEmpty()) {
             Shell.Result r = new Shell.Result();
             r.err = "未选择目标应用";
             return r;
         }
+        // 抓到的 Activity 优先（用户明确指定的页面）
+        if (savedActivity != null && !savedActivity.isEmpty()) {
+            String act = savedActivity;
+            if (!act.contains("/")) {
+                act = pkg + "/" + act;
+            }
+            Shell.Result r = Shell.exec("am start -n " + act, 15000);
+            if (r.ok()) return r;
+        }
+        if (mode == 1) {
+            String act = resolveLauncherActivity(pkg);
+            if (act != null && !act.isEmpty()) {
+                Shell.Result r = Shell.exec("am start -n " + act, 15000);
+                if (r.ok()) return r;
+            }
+            // 解析失败就落回 monkey
+        }
         Shell.Result r = Shell.exec("monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1", 15000);
         if (r.ok() && !r.out.contains("No activities found")) return r;
-        // 解析出具体 Activity 再起，避免 am start 的隐式 intent 歧义
+        // 兜底
         return Shell.exec("am start -n \"$(cmd package resolve-activity --brief " + pkg
                 + " | tail -1)\"", 15000);
+    }
+
+    public static Shell.Result launch(String pkg) {
+        return launch(pkg, 0);
+    }
+
+    /**
+     * 解析目标应用的启动 Activity，返回 "包名/Activity" 形式，失败返回 null。
+     *
+     * 走 sh 的 resolve-activity，不需要悬浮窗或无障碍权限 —— 换句话说
+     * 这条路径本来就是 shell 的活，悬浮窗权限帮不上。
+     */
+    public static String resolveLauncherActivity(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return null;
+        try {
+            Shell.Result r = Shell.exec("cmd package resolve-activity --brief " + pkg
+                    + " | tail -1", 10000);
+            String t = r.text();
+            if (t == null) return null;
+            t = t.trim();
+            if (t.isEmpty() || t.startsWith("No activity")) return null;
+            // 典型输出：com.tencent.mm/.ui.LauncherUI
+            if (!t.contains("/")) return null;
+            if (!t.startsWith(pkg)) return null;
+            return t;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** 自检：逐条跑关键命令，返回可读报告 */

@@ -75,3 +75,18 @@ mvn dependency:get -Dartifact=dev.rikka.shizuku:shared:13.1.5
 [PolyForm Noncommercial 1.0.0](LICENSE)
 
 可自由使用、修改、分发，**不得用于商业用途**，须保留版权声明。
+
+## 获取页面启动（2.9）
+
+主页「目标应用」卡片新增 **获取页面启动** 按钮：用无障碍 + 悬浮窗抓取目标应用某个页面的 Activity，之后守护时用 `am start -n 包名/Activity` 精确拉起。
+
+流程：
+
+1. 点「获取页面启动」→ 弹出须知（**仅第一次显示**）
+2. 开启无障碍（`KeeperAccessibilityService`）和悬浮窗权限
+3. 打开目标应用的目标页面
+4. 点屏幕右上角的「抓取当前页面」悬浮按钮
+5. 自动记录包名 + Activity，回到应用
+
+`KeeperAccessibilityService` 监听 `TYPE_WINDOW_STATE_CHANGED`，记录当前包名和类名；
+悬浮窗只负责显示那个"抓取"按钮（它本身读不到 Activity）。

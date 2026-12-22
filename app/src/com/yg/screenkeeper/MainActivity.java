@@ -419,6 +419,12 @@ public class MainActivity extends Activity {
                 });
             }
         }));
+        row2.addView(btn("获取页面启动", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showGrabActivityNotice();
+            }
+        }));
 
         // 主操作
         LinearLayout card3 = card(root, "息屏保活");
@@ -657,6 +663,16 @@ public class MainActivity extends Activity {
             }
         }));
 
+        // 启动方式（二选一）
+        LinearLayout cardLaunch = card(root, "启动方式");
+        final TextView[] launchOpts = new TextView[2];
+
+        launchOpts[0] = launchOption("模糊启动", "monkey 模糊拉起", 0, launchOpts);
+        launchOpts[1] = launchOption("精确启动", "解析出 Activity 后 am start", 1, launchOpts);
+        cardLaunch.addView(launchOpts[0]);
+        cardLaunch.addView(launchOpts[1]);
+        refreshLaunchOptions(launchOpts);
+
         // 面板测试
         LinearLayout card4 = card(root, "面板测试");
         LinearLayout row4 = row(card4);
@@ -779,6 +795,103 @@ public class MainActivity extends Activity {
                 });
             }
         }, "log-export").start();
+    }
+
+    /* ==================== 获取当前页面 Activity ==================== */
+
+    /** 点击「获取页面启动」：先显示仅一次可见的须知，再开始抓取 */
+    private void showGrabActivityNotice() {
+        if (Prefs.grabNoticeShown(this)) {
+            startGrabActivity();
+        } else {
+            cardDialog("获取页面启动",
+                    "接下来会读取当前屏幕的页面信息，只用于把该页面设为目标应用的启动页。\n\n"
+                            + "需要「无障碍」和「悬浮窗」两项权限。开启后，打开目标应用的目标页面，"
+                            + "点屏幕右上角的「抓取当前页面」即可记录。\n\n"
+                            + "此说明只显示一次。",
+                    null, "下一步", new Runnable() {
+                        @Override
+                        public void run() {
+                            Prefs.setGrabNoticeShown(MainActivity.this, true);
+                            goAccessibilityOrGrab();
+                        }
+                    }, "取消", null);
+        }
+    }
+
+    private void goAccessibilityOrGrab() {
+        if (!KeeperAccessibilityService.isEnabled(this)) {
+            toast("请开启无障碍服务");
+            KeeperAccessibilityService.openSettings(this);
+            return;
+        }
+        startGrabActivity();
+    }
+
+    private void startGrabActivity() {
+        if (!KeeperAccessibilityService.isEnabled(this)) {
+            KeeperAccessibilityService.openSettings(this);
+            toast("请开启无障碍服务");
+            return;
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            toast("请先允许悬浮窗");
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        // 悬浮窗抓取：先挂一个按钮，用户切到目标页面后点它，抓完自动消失
+        GrabOverlay.show(this, new Runnable() {
+            @Override
+            public void run() {
+                String pkg = KeeperAccessibilityService.lastPackage();
+                String cls = KeeperAccessibilityService.lastClass();
+                if (pkg == null || pkg.isEmpty()) {
+                    toast("还没读到页面");
+                    return;
+                }
+                Prefs.setTarget(MainActivity.this, pkg);
+                Prefs.setLaunchActivity(MainActivity.this, cls == null ? "" : cls);
+                toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
+                refresh();
+            }
+        });
+        toast("切到目标页面，点悬浮按钮抓取");
+    }
+
+    /* ==================== 启动方式二选一 ==================== */
+
+    private TextView launchOption(final String title, final String desc, final int mode,
+                                  final TextView[] all) {
+        final TextView tv = new TextView(this);
+        tv.setText(title + "\n" + desc);
+        tv.setTextSize(13);
+        tv.setLineSpacing(dp(2), 1f);
+        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
+        tv.setBackground(strokeBg(C_BG, 0xFF243449, 10, this));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Prefs.setLaunchMode(MainActivity.this, mode);
+                refreshLaunchOptions(all);
+                toast("已切换为「" + title + "」");
+            }
+        });
+        return tv;
+    }
+
+    private void refreshLaunchOptions(TextView[] all) {
+        int cur = Prefs.launchMode(this);
+        for (int i = 0; i < all.length; i++) {
+            if (all[i] == null) continue;
+            boolean sel = i == cur;
+            all[i].setTextColor(sel ? C_ACCENT : C_MUTED);
+            all[i].setBackground(strokeBg(sel ? 0xFF13263A : C_BG,
+                    sel ? C_ACCENT : 0xFF243449, 10, this));
+        }
     }
 
     /* ==================== 深色卡片弹窗（与包名弹窗同一套样式） ==================== */
@@ -1047,9 +1160,13 @@ public class MainActivity extends Activity {
                 }
             } else {
                 String label = target;
+                String act = Prefs.launchActivity(this);
+                if (act != null && !act.isEmpty()) {
+                    label = label + "\n" + act;
+                }
                 try {
                     ApplicationInfo ai = getPackageManager().getApplicationInfo(target, 0);
-                    label = getPackageManager().getApplicationLabel(ai) + "\n" + target;
+                    label = getPackageManager().getApplicationLabel(ai) + "\n" + label;
                     // 目标应用图标
                     if (ivTargetIcon != null) {
                         ivTargetIcon.setImageDrawable(getPackageManager().getApplicationIcon(ai));

@@ -14,6 +14,12 @@ public final class Prefs {
     public static final String KEY_TARGET = "target_pkg";
     public static final String KEY_PACKAGES = "pkg_list";
     public static final String KEY_AUTO_FRONT = "auto_front";
+    /** 启动方式：0 = monkey 模糊启动，1 = 解析精确 Activity 后 am start */
+    public static final String KEY_LAUNCH_MODE = "launch_mode";
+    /** 抓取到的启动 Activity（类名，可空） */
+    public static final String KEY_LAUNCH_ACTIVITY = "launch_activity";
+    /** 「获取页面启动」须知是否已展示过（仅一次） */
+    public static final String KEY_GRAB_NOTICE = "grab_notice_shown";
     public static final String KEY_INTERVAL = "interval";
     public static final String KEY_SAVED_BRIGHTNESS = "saved_brightness";
     public static final String KEY_SAVED_TIMEOUT = "saved_timeout";
@@ -108,6 +114,30 @@ public final class Prefs {
     }
 
     /* ==================== 其它 ==================== */
+
+    public static String launchActivity(Context c) {
+        return get(c).getString(KEY_LAUNCH_ACTIVITY, "");
+    }
+
+    public static void setLaunchActivity(Context c, String cls) {
+        get(c).edit().putString(KEY_LAUNCH_ACTIVITY, cls == null ? "" : cls).apply();
+    }
+
+    public static boolean grabNoticeShown(Context c) {
+        return get(c).getBoolean(KEY_GRAB_NOTICE, false);
+    }
+
+    public static void setGrabNoticeShown(Context c, boolean v) {
+        get(c).edit().putBoolean(KEY_GRAB_NOTICE, v).apply();
+    }
+
+    public static int launchMode(Context c) {
+        return get(c).getInt(KEY_LAUNCH_MODE, 0);
+    }
+
+    public static void setLaunchMode(Context c, int mode) {
+        get(c).edit().putInt(KEY_LAUNCH_MODE, mode == 1 ? 1 : 0).apply();
+    }
 
     public static boolean autoFront(Context c) {
         return get(c).getBoolean(KEY_AUTO_FRONT, true);
