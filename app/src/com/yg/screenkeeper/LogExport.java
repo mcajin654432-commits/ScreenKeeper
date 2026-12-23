@@ -108,6 +108,7 @@ public final class LogExport {
         sb.append("守护状态: ").append(KeepService.isRunning() ? "运行中" : "未运行").append('\n');
         sb.append("面板断电: ").append(PanelPower.isPanelOff() ? "是" : "否").append('\n');
         sb.append("目标应用: ").append(Prefs.target(ctx)).append('\n');
+        sb.append("目标 Activity: ").append(Prefs.launchActivity(ctx)).append('\n');
         sb.append("息屏时长: ").append(Prefs.holdMinutes(ctx) == 0
                 ? "无限制" : Prefs.holdMinutes(ctx) + " 分钟").append('\n');
         sb.append("保活状态: ").append(Prefs.keepAliveRevoked(ctx) ? "已撤销" : "生效中").append('\n');

@@ -163,8 +163,11 @@ public class KeepService extends Service {
 
                     // 先拉起目标应用，等它稳定，再关面板
                     if (Prefs.autoFront(KeepService.this) && !target.isEmpty()) {
-                        Log.append(KeepService.this, "先拉起目标应用: " + target + "\n");
-                        DisplayController.launch(target, Prefs.launchActivity(KeepService.this));
+                        String savedAct = Prefs.launchActivity(KeepService.this);
+                        Log.append(KeepService.this, "先拉起目标应用: " + target
+                                + (savedAct.isEmpty() ? "" : " / " + savedAct) + "\n");
+                        Shell.Result lr = DisplayController.launch(target, savedAct);
+                        logLaunch(lr);
                     }
                     if (!running) return;
 
@@ -380,7 +383,8 @@ public class KeepService extends Service {
                 && !DisplayController.isSystemUiForeground(top)
                 && !PanelPower.userPoweredOff(this)) {
             if (relaunchCount < 8 || System.currentTimeMillis() - startedAt < 60000) {
-                DisplayController.launch(target, Prefs.launchActivity(this));
+                Shell.Result lr = DisplayController.launch(target, Prefs.launchActivity(this));
+                logLaunch(lr);
                 relaunchCount++;
                 Log.append(this, "回前台 " + target + "（原 " + (top.isEmpty() ? "?" : top) + "）\n");
             }
@@ -395,6 +399,12 @@ public class KeepService extends Service {
                 + (isTop ? " ✓" : "")
                 + " · 按电源键亮屏可退出");
         updateNotification(buildNotification(getStatusLine()));
+    }
+
+    private void logLaunch(Shell.Result r) {
+        String t = r == null ? "" : r.text();
+        if (t.length() > 200) t = t.substring(0, 200);
+        Log.append(this, "launch: " + (r != null && r.ok() ? "OK " : "ERR ") + t + "\n");
     }
 
     private static String fmt(long sec) {

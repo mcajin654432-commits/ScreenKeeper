@@ -202,8 +202,11 @@ public final class DisplayController {
         // 有指定 Activity：显式启动那个页面
         if (savedActivity != null && !savedActivity.isEmpty()) {
             String act = savedActivity.contains("/") ? savedActivity : pkg + "/" + savedActivity;
-            Shell.Result r = Shell.exec("am start -n " + act, 15000);
-            if (r.ok()) return r;
+            // 校验属于目标包（排除 android.widget.FrameLayout 这类误存的控件类名）
+            if (act.startsWith(pkg + "/") || act.startsWith(pkg + ".")) {
+                Shell.Result r = Shell.exec("am start -n " + act, 15000);
+                if (isAmStartOk(r)) return r;
+            }
         }
         // 仅包名：按 LAUNCHER 隐式启动
         Shell.Result r = Shell.exec("monkey -p " + pkg + " -c android.intent.category.LAUNCHER 1", 15000);
@@ -211,6 +214,37 @@ public final class DisplayController {
         // 兜底
         return Shell.exec("am start -n \"$(cmd package resolve-activity --brief " + pkg
                 + " | tail -1)\"", 15000);
+    }
+
+    /** am start 成功判定：exit 0 且输出不含错误 */
+    private static boolean isAmStartOk(Shell.Result r) {
+        if (r == null || !r.ok()) return false;
+        String all = (r.out == null ? "" : r.out) + "\n" + (r.err == null ? "" : r.err);
+        return !(all.contains("Error:") || all.contains("Error type")
+                || all.contains("Permission Denial") || all.contains("does not exist"));
+    }
+
+    /**
+     * 通过 dumpsys 拿当前前台 Activity 组件（包名/Activity）。
+     * 用作抓取失败时的兜底（比如无障碍事件 class 名不是 Activity）。
+     */
+    public static String currentTopActivityComponent() {
+        try {
+            Shell.Result r = Shell.exec("dumpsys activity activities | grep topResumedActivity | head -1", 8000);
+            String t = r.out == null ? "" : r.out;
+            int i = t.indexOf(" u0 ");
+            if (i < 0) return null;
+            String rest = t.substring(i + 4).trim();
+            int end = rest.length();
+            int sp = rest.indexOf(' ');
+            if (sp > 0) end = sp;
+            int brace = rest.indexOf('}');
+            if (brace > 0 && brace < end) end = brace;
+            String comp = rest.substring(0, end).trim();
+            if (comp.contains("/")) return comp;
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /**

@@ -853,6 +853,17 @@ public class MainActivity extends Activity {
             public void run() {
                 String pkg = KeeperAccessibilityService.lastPackage();
                 String cls = KeeperAccessibilityService.lastClass();
+                // 兜底：无障碍没读到合法 Activity 时，用 dumpsys topResumedActivity
+                if (pkg == null || pkg.isEmpty() || cls == null || cls.isEmpty()) {
+                    String comp = DisplayController.currentTopActivityComponent();
+                    if (comp != null && comp.contains("/")) {
+                        String[] parts = comp.split("/", 2);
+                        pkg = parts[0];
+                        String c = parts[1];
+                        if (c.startsWith(".")) c = pkg + c;
+                        cls = c;
+                    }
+                }
                 if (pkg == null || pkg.isEmpty()) {
                     toast("还没读到页面");
                     return;

@@ -5,13 +5,17 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 无障碍服务：读取当前前台窗口的包名 + Activity 类名。
@@ -40,21 +44,52 @@ public class KeeperAccessibilityService extends AccessibilityService {
         connected = true;
     }
 
+    /** 校验缓存：当前包声明的 Activity 名集合 */
+    private static String cachedPkg = "";
+    private static Set<String> cachedActivities = null;
+
+    private boolean isDeclaredActivity(String pkg, String cls) {
+        if (cls == null || cls.isEmpty()) return false;
+        try {
+            if (!pkg.equals(cachedPkg) || cachedActivities == null) {
+                PackageInfo pi = getPackageManager()
+                        .getPackageInfo(pkg, PackageManager.GET_ACTIVITIES);
+                Set<String> set = new HashSet<>();
+                if (pi.activities != null) {
+                    for (ActivityInfo ai : pi.activities) {
+                        if (ai != null && ai.name != null) set.add(ai.name);
+                    }
+                }
+                cachedPkg = pkg;
+                cachedActivities = set;
+            }
+            return cachedActivities.contains(cls);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
         try {
+            // 只认窗口状态变化：内容变化事件的 className 常是 FrameLayout/View 这类控件名，
+            // 之前没过滤，把真正的 Activity 名覆盖成了 android.widget.FrameLayout。
+            if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+
             CharSequence pkg = event.getPackageName();
             CharSequence cls = event.getClassName();
-            if (pkg == null) return;
+            if (pkg == null || cls == null) return;
             String p = pkg.toString();
-            // 忽略自己的包和系统界面：只记录"用户正在看的应用页面"
+            String c = cls.toString();
             if (p.equals("com.android.systemui")) return;
-            String myPkg = getPackageName();
-            if (p.equals(myPkg)) return;
-            // 忽略悬浮窗自己的事件（包名仍是本应用，上面已过滤）
+            if (p.equals(getPackageName())) return;
+
+            // 必须是该包在 Manifest 里声明的 Activity，否则不记录
+            if (!isDeclaredActivity(p, c)) return;
+
             lastPackage = p;
-            lastClass = cls != null ? cls.toString() : "";
+            lastClass = c;
             lastTime = System.currentTimeMillis();
         } catch (Throwable ignored) {
         }
