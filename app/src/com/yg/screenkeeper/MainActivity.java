@@ -847,33 +847,47 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
-        // 悬浮窗抓取：先挂一个按钮，用户切到目标页面后点它，抓完自动消失
-        GrabOverlay.show(this, new Runnable() {
-            @Override
-            public void run() {
-                String pkg = KeeperAccessibilityService.lastPackage();
-                String cls = KeeperAccessibilityService.lastClass();
-                // 兜底：无障碍没读到合法 Activity 时，用 dumpsys topResumedActivity
-                if (pkg == null || pkg.isEmpty() || cls == null || cls.isEmpty()) {
-                    String comp = DisplayController.currentTopActivityComponent();
-                    if (comp != null && comp.contains("/")) {
-                        String[] parts = comp.split("/", 2);
-                        pkg = parts[0];
-                        String c = parts[1];
-                        if (c.startsWith(".")) c = pkg + c;
-                        cls = c;
+        // 悬浮面板：拖动条 + 抓取按钮 + 最近 5 次记录
+        GrabOverlay.show(this,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        String pkg = KeeperAccessibilityService.lastPackage();
+                        String cls = KeeperAccessibilityService.lastClass();
+                        // 兜底：无障碍没读到合法 Activity 时，用 dumpsys topResumedActivity
+                        if (pkg == null || pkg.isEmpty() || cls == null || cls.isEmpty()) {
+                            String comp = DisplayController.currentTopActivityComponent();
+                            if (comp != null && comp.contains("/")) {
+                                String[] parts = comp.split("/", 2);
+                                pkg = parts[0];
+                                String c = parts[1];
+                                if (c.startsWith(".")) c = pkg + c;
+                                cls = c;
+                            }
+                        }
+                        if (pkg == null || pkg.isEmpty()) {
+                            toast("还没读到页面");
+                            return;
+                        }
+                        Prefs.pushActivityHistory(MainActivity.this, pkg, cls == null ? "" : cls);
+                        // 只刷新面板历史，不重建窗口
+                        GrabOverlay.refreshHistory();
+                        toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
                     }
-                }
-                if (pkg == null || pkg.isEmpty()) {
-                    toast("还没读到页面");
-                    return;
-                }
-                Prefs.setTargetActivity(MainActivity.this, pkg, cls == null ? "" : cls);
-                toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
-                refresh();
-            }
-        });
-        toast("切到目标页面，点悬浮按钮抓取");
+                },
+                new GrabOverlay.Callback() {
+                    @Override
+                    public void onSelect(String entry) {
+                        String[] parts = entry.split("\\|", 2);
+                        String pkg = parts[0];
+                        String act = parts.length > 1 ? parts[1] : "";
+                        Prefs.setTargetActivity(MainActivity.this, pkg, act);
+                        toast("已设为目标：" + pkg + (act.isEmpty() ? "" : " / " + act));
+                        refresh();
+                    }
+                },
+                null);
+        toast("点悬浮面板的「抓取当前页面」记录当前页");
     }
 
     /* ==================== 深色卡片弹窗（与包名弹窗同一套样式） ==================== */

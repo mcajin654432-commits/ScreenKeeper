@@ -1,99 +1,321 @@
 package com.yg.screenkeeper;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * 抓取当前页面 Activity 的悬浮按钮。
+ * 抓取页面 Activity 的悬浮面板。
  *
- * 为什么需要它：用户要抓的是「目标应用某个页面」的 Activity，
- * 但按钮在主界面里，点下去就切走了，抓不到那个页面。
- * 所以这里挂一个悬浮窗按钮在屏幕上，用户切到目标页面后点它，
- * 再读无障碍事件里的当前包名/Activity，抓完自动移除。
+ * 面板结构：
+ *   ┌──────────────────────────┐
+ *   │ ═══ 拖动区域（长按拖动） ═══ │
+ *   │ 抓取当前页面                │
+ *   │ ┌──────────────────────┐ │
+ *   │ │ [图标] Activity 名称   │ │  ← 最近 5 次记录，可滚动
+ *   │ │ [图标] Activity 名称   │ │     同一软件不折叠
+ *   │ │ ...                    │ │
+ *   │ └──────────────────────┘ │
+ *   └──────────────────────────┘
  *
- * 悬浮窗权限在这里的用途就是显示这个按钮，本身不读 Activity。
+ * 点「抓取当前页面」→ 读取当前前台 Activity 并加入历史；
+ * 点历史里某一项 → 把它设为目标（包名+Activity）。
  */
 public final class GrabOverlay {
 
-    private static View overlay;
+    private static View panel;
     private static WindowManager wm;
+    private static WindowManager.LayoutParams lp;
+    private static LinearLayout historyBox;
+    private static Context overlayCtx;
+    private static Callback savedOnSelect;
+    private static Runnable savedOnClose;
 
     private GrabOverlay() {
     }
 
-    public static void show(final Context ctx, final Runnable onGrabbed) {
+    private static int dp(Context c, float v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    private static GradientDrawable bg(int color, float radiusDp, Context c) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radiusDp * c.getResources().getDisplayMetrics().density);
+        return d;
+    }
+
+    /** 是否正在显示面板 */
+    public static boolean isShown() {
+        return panel != null;
+    }
+
+    /**
+     * 显示悬浮面板。
+     * @param onGrab 点「抓取当前页面」时回调；由调用方负责读当前 Activity 并写历史
+     * @param onSelect 点历史项时回调，参数为 "pkg|activity"
+     * @param onClose 关闭面板时回调
+     */
+    public static void show(final Context ctx, final Runnable onGrab,
+                            final Callback onSelect, final Runnable onClose) {
         try {
-            if (overlay != null) {
-                remove();
-            }
+            if (panel != null) remove(onClose);
             wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
             if (wm == null) return;
 
-            TextView btn = new TextView(ctx);
-            btn.setText("抓取当前页面");
-            btn.setTextSize(12);
-            btn.setTextColor(Color.WHITE);
-            btn.setGravity(Gravity.CENTER);
-            btn.setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(Color.parseColor("#FF4CC2FF"));
-            bg.setCornerRadius(dp(ctx, 20));
-            btn.setBackground(bg);
+            final Context app = ctx.getApplicationContext();
+
+            LinearLayout root = new LinearLayout(app);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackground(bg(0xFF131C2B, 14, app));
+            root.setPadding(dp(app, 10), dp(app, 8), dp(app, 10), dp(app, 10));
+
+            // ---- 拖动条 ----
+            TextView drag = new TextView(app);
+            drag.setText("⋮⋮");
+            drag.setTextSize(14);
+            drag.setTextColor(Color.parseColor("#7C8DA6"));
+            drag.setGravity(Gravity.CENTER);
+            drag.setPadding(0, dp(app, 2), 0, dp(app, 2));
+            root.addView(drag, new LinearLayout.LayoutParams(-1, dp(app, 22)));
+
+            // ---- 抓取按钮 ----
+            TextView grab = new TextView(app);
+            grab.setText("抓取当前页面");
+            grab.setTextSize(12);
+            grab.setTextColor(Color.WHITE);
+            grab.setGravity(Gravity.CENTER);
+            grab.setPadding(dp(app, 10), dp(app, 7), dp(app, 10), dp(app, 7));
+            grab.setBackground(bg(0xFF4CC2FF, 12, app));
+            root.addView(grab, new LinearLayout.LayoutParams(-1, dp(app, 36)));
+            grab.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (onGrab != null) onGrab.run();
+                }
+            });
+
+            // ---- 历史列表（最多 5 条，可滚动） ----
+            ScrollView scroll = new ScrollView(app);
+            scroll.setVerticalScrollBarEnabled(true);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(app, 128));
+            slp.setMargins(0, dp(app, 8), 0, 0);
+            root.addView(scroll, slp);
+
+            LinearLayout listBox = new LinearLayout(app);
+            listBox.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(listBox, new ViewGroup.LayoutParams(-1, -2));
+
+            // 填充历史
+            fillHistory(app, listBox, onSelect, onClose);
+
+            // ---- 拖动：长按拖动条拖动 ----
+            drag.setOnTouchListener(new DragTouch(ctx));
 
             int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                     ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                     : WindowManager.LayoutParams.TYPE_PHONE;
 
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.WRAP_CONTENT,
+            lp = new WindowManager.LayoutParams(
+                    dp(app, 200),
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.END;
-            lp.x = dp(ctx, 16);
-            lp.y = dp(ctx, 120);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            int[] pos = Prefs.overlayPos(app);
+            lp.x = pos[0] >= 0 ? pos[0] : dp(app, 20);
+            lp.y = pos[1] >= 0 ? pos[1] : dp(app, 120);
 
-            btn.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    remove();
-                    if (onGrabbed != null) {
-                        // 延迟一点：等无障碍的窗口事件刷新到目标应用
-                        new Handler(Looper.getMainLooper())
-                                .postDelayed(onGrabbed, 400);
-                    }
-                }
-            });
-
-            wm.addView(btn, lp);
-            overlay = btn;
+            wm.addView(root, lp);
+            panel = root;
+            historyBox = listBox;
+            overlayCtx = app;
+            savedOnSelect = onSelect;
+            savedOnClose = onClose;
         } catch (Throwable t) {
-            Log.append(ctx, "ERR 悬浮窗抓取: " + t + "\n");
+            Log.append(ctx, "ERR 悬浮窗面板: " + t + "\n");
+        }
+    }
+
+    /** 重新加载历史列表（不重建窗口） */
+    public static void refreshHistory() {
+        try {
+            if (panel == null || historyBox == null || overlayCtx == null) return;
+            final Context app = overlayCtx;
+            historyBox.removeAllViews();
+            fillHistory(app, historyBox, savedOnSelect, savedOnClose);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void fillHistory(Context app, LinearLayout listBox,
+                                   final Callback onSelect, final Runnable onClose) {
+        List<String> hist = Prefs.activityHistory(app);
+        if (hist.isEmpty()) {
+            TextView empty = new TextView(app);
+            empty.setText("还没有记录");
+            empty.setTextSize(11);
+            empty.setTextColor(Color.parseColor("#7C8DA6"));
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(app, 30), 0, dp(app, 30));
+            listBox.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            for (String entry : hist) {
+                listBox.addView(historyRow(app, entry, onSelect, onClose));
+            }
+        }
+    }
+
+    private static View historyRow(Context app, final String entry,
+                                   final Callback onSelect, final Runnable onClose) {
+        String[] parts = entry.split("\\|", 2);
+        String pkg = parts[0];
+        String act = parts.length > 1 ? parts[1] : "";
+
+        LinearLayout row = new LinearLayout(app);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(bg(0xFF0F1826, 8, app));
+        row.setPadding(dp(app, 6), dp(app, 6), dp(app, 6), dp(app, 6));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.setMargins(0, 0, 0, dp(app, 4));
+        row.setLayoutParams(rlp);
+
+        ImageView icon = new ImageView(app);
+        try {
+            Drawable d = app.getPackageManager().getApplicationIcon(pkg);
+            if (d != null) icon.setImageDrawable(d);
+        } catch (Throwable ignored) {
+        }
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(app, 24), dp(app, 24));
+        ilp.setMargins(0, 0, dp(app, 8), 0);
+        row.addView(icon, ilp);
+
+        LinearLayout col = new LinearLayout(app);
+        col.setOrientation(LinearLayout.VERTICAL);
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView name = new TextView(app);
+        String shortAct = act;
+        int dot = act.lastIndexOf('.');
+        if (dot >= 0) shortAct = act.substring(dot + 1);
+        if (shortAct.isEmpty()) shortAct = pkg;
+        name.setText(shortAct);
+        name.setTextSize(11);
+        name.setTextColor(Color.parseColor("#C9D6E8"));
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        col.addView(name);
+
+        TextView pkgTv = new TextView(app);
+        pkgTv.setText(pkg);
+        pkgTv.setTextSize(9);
+        pkgTv.setTextColor(Color.parseColor("#7C8DA6"));
+        pkgTv.setSingleLine(true);
+        pkgTv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        col.addView(pkgTv);
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (onSelect != null) onSelect.onSelect(entry);
+                remove(onClose);
+            }
+        });
+        return row;
+    }
+
+    /** 长按拖动条拖动悬浮窗 */
+    private static final class DragTouch implements View.OnTouchListener {
+        private final Context ctx;
+        private float downX, downY;
+        private int startX, startY;
+        private boolean dragging;
+
+        DragTouch(Context ctx) {
+            this.ctx = ctx;
+        }
+
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    if (lp != null) {
+                        startX = lp.x;
+                        startY = lp.y;
+                    }
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (lp == null) return true;
+                    float dx = e.getRawX() - downX;
+                    float dy = e.getRawY() - downY;
+                    if (Math.abs(dx) > dp(ctx, 6) || Math.abs(dy) > dp(ctx, 6)) {
+                        dragging = true;
+                    }
+                    if (dragging) {
+                        lp.x = startX + (int) dx;
+                        lp.y = startY + (int) dy;
+                        try {
+                            wm.updateViewLayout(panel, lp);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging && lp != null) {
+                        Prefs.setOverlayPos(ctx, lp.x, lp.y);
+                    }
+                    dragging = false;
+                    return true;
+            }
+            return false;
         }
     }
 
     public static void remove() {
+        remove(null);
+    }
+
+    public static void remove(Runnable onClose) {
         try {
-            if (wm != null && overlay != null) {
-                wm.removeView(overlay);
+            if (wm != null && panel != null) {
+                wm.removeView(panel);
             }
         } catch (Throwable ignored) {
         }
-        overlay = null;
+        panel = null;
+        if (onClose != null) {
+            try {
+                new Handler(Looper.getMainLooper()).post(onClose);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
-    private static int dp(Context c, float v) {
-        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    public interface Callback {
+        void onSelect(String entry);
     }
 }

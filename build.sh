@@ -29,7 +29,7 @@ $A2 link \
   --java "$OUT/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 34 \
-  --version-code 25 --version-name 3.2 \
+  --version-code 26 --version-name 3.3 \
   -A "$APP/assets" \
   "$OUT/res/res.zip"
 

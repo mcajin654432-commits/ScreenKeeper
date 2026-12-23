@@ -16,6 +16,11 @@ public final class Prefs {
     public static final String KEY_AUTO_FRONT = "auto_front";
     /** 抓取到的启动 Activity（类名，可空） */
     public static final String KEY_LAUNCH_ACTIVITY = "launch_activity";
+    /** 最近抓取的 Activity 历史，每行 "pkg\tactivity" */
+    public static final String KEY_ACTIVITY_HISTORY = "activity_history";
+    /** 悬浮窗位置 */
+    public static final String KEY_OVERLAY_X = "overlay_x";
+    public static final String KEY_OVERLAY_Y = "overlay_y";
     /** 「获取页面启动」须知是否已展示过（仅一次） */
     public static final String KEY_GRAB_NOTICE = "grab_notice_shown";
     public static final String KEY_INTERVAL = "interval";
@@ -138,6 +143,48 @@ public final class Prefs {
 
     public static void setLaunchActivity(Context c, String cls) {
         get(c).edit().putString(KEY_LAUNCH_ACTIVITY, cls == null ? "" : cls).apply();
+    }
+
+    /* ---------- 最近抓取的 Activity 历史（最多 5 条，最新在前） ---------- */
+
+    public static final int HISTORY_MAX = 5;
+
+    /** 返回历史列表，每项是 {pkg, activity, ts} —— 这里简化为 "pkg|act" 字符串 */
+    public static List<String> activityHistory(Context c) {
+        List<String> out = new ArrayList<>();
+        String raw = get(c).getString(KEY_ACTIVITY_HISTORY, "");
+        if (raw != null && !raw.isEmpty()) {
+            for (String line : raw.split("\n")) {
+                if (!line.isEmpty()) out.add(line);
+            }
+        }
+        return out;
+    }
+
+    public static void pushActivityHistory(Context c, String pkg, String act) {
+        if (pkg == null || pkg.isEmpty()) return;
+        String entry = pkg + "|" + (act == null ? "" : act);
+        List<String> list = activityHistory(c);
+        list.remove(entry);          // 相同条目提到最前
+        list.add(0, entry);
+        while (list.size() > HISTORY_MAX) list.remove(list.size() - 1);
+        StringBuilder sb = new StringBuilder();
+        for (String s : list) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(s);
+        }
+        get(c).edit().putString(KEY_ACTIVITY_HISTORY, sb.toString()).apply();
+    }
+
+    public static void setOverlayPos(Context c, int x, int y) {
+        get(c).edit().putInt(KEY_OVERLAY_X, x).putInt(KEY_OVERLAY_Y, y).apply();
+    }
+
+    public static int[] overlayPos(Context c) {
+        return new int[]{
+                get(c).getInt(KEY_OVERLAY_X, -1),
+                get(c).getInt(KEY_OVERLAY_Y, -1)
+        };
     }
 
     public static boolean grabNoticeShown(Context c) {

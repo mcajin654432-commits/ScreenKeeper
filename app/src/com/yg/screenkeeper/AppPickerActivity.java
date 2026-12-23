@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -38,6 +39,8 @@ public class AppPickerActivity extends Activity {
 
     private static final int BG = 0xFF0B1220;
     private static final int CARD = 0xFF131C2B;
+    private static final int INPUT = 0xFF1B2839;
+    private static final int STROKE = 0xFF243449;
     private static final int TEXT = 0xFFC9D6E8;
     private static final int MUTED = 0xFF7C8DA6;
     private static final int ACCENT = 0xFF4CC2FF;
@@ -55,6 +58,21 @@ public class AppPickerActivity extends Activity {
         String pkg;
         boolean system;
         Drawable icon;
+    }
+
+    private GradientDrawable roundBg(int color, float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radiusDp * getResources().getDisplayMetrics().density);
+        return d;
+    }
+
+    private GradientDrawable roundStroke(int fill, int stroke, float radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radiusDp * getResources().getDisplayMetrics().density);
+        d.setStroke(Math.max(1, Math.round(getResources().getDisplayMetrics().density)), stroke);
+        return d;
     }
 
     private int dp(float v) {
@@ -84,7 +102,7 @@ public class AppPickerActivity extends Activity {
         back.setText("←");
         back.setTextSize(16);
         back.setTextColor(TEXT);
-        back.setBackgroundColor(CARD);
+        back.setBackground(roundStroke(INPUT, STROKE, 12));
         back.setAllCaps(false);
         back.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -111,7 +129,7 @@ public class AppPickerActivity extends Activity {
         etSearch.setTextSize(14);
         etSearch.setSingleLine(true);
         etSearch.setInputType(InputType.TYPE_CLASS_TEXT);
-        etSearch.setBackgroundColor(CARD);
+        etSearch.setBackground(roundBg(INPUT, 10));
         etSearch.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
         slp.setMargins(0, dp(12), 0, dp(8));
@@ -150,7 +168,7 @@ public class AppPickerActivity extends Activity {
         btnSystem.setTextSize(11);
         btnSystem.setAllCaps(false);
         btnSystem.setTextColor(TEXT);
-        btnSystem.setBackgroundColor(CARD);
+        btnSystem.setBackground(roundStroke(INPUT, STROKE, 10));
         btnSystem.setPadding(dp(10), dp(4), dp(10), dp(4));
         btnSystem.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -258,7 +276,7 @@ public class AppPickerActivity extends Activity {
             LinearLayout row = new LinearLayout(AppPickerActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackgroundColor(CARD);
+            row.setBackground(roundBg(CARD, 12));
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.setMargins(0, 0, 0, dp(6));
