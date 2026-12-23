@@ -60,6 +60,23 @@ public class AppPickerActivity extends Activity {
         Drawable icon;
     }
 
+    /** 首行圆上两角，末行圆下两角，中间行无圆角 */
+    private GradientDrawable edgeRowBg(boolean first, boolean last) {
+        float r = 12 * getResources().getDisplayMetrics().density;
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(CARD);
+        if (first && last) {
+            d.setCornerRadius(r);
+        } else if (first) {
+            d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        } else if (last) {
+            d.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r});
+        } else {
+            d.setCornerRadius(0);
+        }
+        return d;
+    }
+
     private GradientDrawable roundBg(int color, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
@@ -272,14 +289,17 @@ public class AppPickerActivity extends Activity {
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             final Item it = shown.get(position);
+            final boolean first = position == 0;
+            final boolean last = position == getCount() - 1;
 
             LinearLayout row = new LinearLayout(AppPickerActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(roundBg(CARD, 12));
+            // 圆角只给列表首行和末行：首行上面两角、末行下面两角，中间行直角
+            row.setBackground(edgeRowBg(first, last));
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-            rlp.setMargins(0, 0, 0, dp(6));
+            rlp.setMargins(0, 0, 0, dp(first ? 6 : 0));
             row.setLayoutParams(rlp);
 
             ImageView icon = new ImageView(AppPickerActivity.this);

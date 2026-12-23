@@ -60,7 +60,7 @@ public class ActivityListActivity extends Activity {
     private TextView countTv;
     private Button backBtn;
     private EditText etSearch;
-    private TextView btnSystem;
+    private Button btnSystem;
     private boolean showSystem = false;
 
     private final List<PackageRow> allPackages = new ArrayList<>();
@@ -85,6 +85,23 @@ public class ActivityListActivity extends Activity {
 
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** 首行圆上两角，末行圆下两角，中间行无圆角 */
+    private GradientDrawable edgeRowBg(boolean first, boolean last) {
+        float r = 12 * getResources().getDisplayMetrics().density;
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(CARD);
+        if (first && last) {
+            d.setCornerRadius(r);
+        } else if (first) {
+            d.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        } else if (last) {
+            d.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r});
+        } else {
+            d.setCornerRadius(0);
+        }
+        return d;
     }
 
     private GradientDrawable bg(int color, float radiusDp) {
@@ -153,25 +170,19 @@ public class ActivityListActivity extends Activity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(titleTv);
 
-        // 搜索框：默认隐藏，点「搜索」才展开
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams srp = new LinearLayout.LayoutParams(-1, -2);
-        srp.setMargins(0, dp(10), 0, 0);
-        root.addView(searchRow, srp);
-
+        // 搜索框（常驻显示，样式同「选择应用」）
         etSearch = new EditText(this);
         etSearch.setHint("搜索应用名或包名");
         etSearch.setHintTextColor(MUTED);
         etSearch.setTextColor(TEXT);
-        etSearch.setTextSize(13);
+        etSearch.setTextSize(14);
         etSearch.setSingleLine(true);
         etSearch.setInputType(InputType.TYPE_CLASS_TEXT);
         etSearch.setBackground(bg(INPUT, 10));
         etSearch.setPadding(dp(12), dp(10), dp(12), dp(10));
-        etSearch.setVisibility(View.GONE);
-        searchRow.addView(etSearch, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.setMargins(0, dp(12), 0, dp(8));
+        root.addView(etSearch, slp);
         etSearch.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -187,58 +198,45 @@ public class ActivityListActivity extends Activity {
             }
         });
 
-        final TextView btnSearch = new TextView(this);
-        btnSearch.setText("搜索");
-        btnSearch.setTextSize(13);
-        btnSearch.setTextColor(ACCENT);
-        btnSearch.setGravity(Gravity.CENTER);
-        btnSearch.setBackground(bg(0xFF1B2B40, 10));
-        btnSearch.setPadding(dp(12), dp(8), dp(12), dp(8));
-        btnSearch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                boolean show = etSearch.getVisibility() != View.VISIBLE;
-                etSearch.setVisibility(show ? View.VISIBLE : View.GONE);
-                if (show) {
-                    etSearch.requestFocus();
-                } else {
-                    etSearch.setText("");
-                    if (!inActivities) applyFilter();
-                }
-                btnSearch.setText(show ? "收起" : "搜索");
-            }
-        });
-        LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(dp(64), dp(38));
-        bsLp.setMargins(dp(8), 0, 0, 0);
-        searchRow.addView(btnSearch, bsLp);
+        // 过滤条：计数 + 「显示系统应用」按钮
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(bar);
 
-        // 系统应用开关：默认隐藏系统应用
-        btnSystem = new TextView(this);
+        countTv = new TextView(this);
+        countTv.setTextColor(MUTED);
+        countTv.setTextSize(12);
+        bar.addView(countTv);
+
+        View spacer = new View(this);
+        bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        btnSystem = new Button(this);
         btnSystem.setText("显示系统应用");
-        btnSystem.setTextSize(12);
-        btnSystem.setTextColor(MUTED);
-        btnSystem.setGravity(Gravity.CENTER_VERTICAL);
-        btnSystem.setPadding(dp(2), dp(8), dp(2), dp(8));
+        btnSystem.setTextSize(11);
+        btnSystem.setAllCaps(false);
+        btnSystem.setTextColor(TEXT);
+        btnSystem.setBackground(strokeBg(INPUT, STROKE, 10));
+        btnSystem.setPadding(dp(10), dp(4), dp(10), dp(4));
         btnSystem.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSystem = !showSystem;
                 btnSystem.setText(showSystem ? "隐藏系统应用" : "显示系统应用");
-                btnSystem.setTextColor(showSystem ? ACCENT : MUTED);
+                btnSystem.setTextColor(showSystem ? ACCENT : TEXT);
                 if (!inActivities) applyFilter();
             }
         });
-        root.addView(btnSystem);
+        bar.addView(btnSystem, new LinearLayout.LayoutParams(-2, dp(36)));
 
-        countTv = new TextView(this);
-        countTv.setTextColor(MUTED);
-        countTv.setTextSize(11);
-        countTv.setPadding(0, 0, 0, dp(8));
-        root.addView(countTv);
+        View gap = new View(this);
+        root.addView(gap, new LinearLayout.LayoutParams(1, dp(6)));
 
         list = new ListView(this);
         list.setDividerHeight(0);
         list.setBackgroundColor(BG);
+        list.setPadding(0, dp(6), 0, 0);
         list.setClipToPadding(false);
         adapter = new RowAdapter();
         list.setAdapter(adapter);
@@ -354,13 +352,16 @@ public class ActivityListActivity extends Activity {
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
+            final boolean first = position == 0;
+            final boolean last = position == getCount() - 1;
             LinearLayout row = new LinearLayout(ActivityListActivity.this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(bg(CARD, 12));
+            // 圆角只给列表首行和末行：首行上面两角、末行下面两角，中间行直角
+            row.setBackground(edgeRowBg(first, last));
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
-            rlp.setMargins(0, 0, 0, dp(6));
+            rlp.setMargins(0, 0, 0, dp(first ? 6 : 0));
             row.setLayoutParams(rlp);
 
             if (!inActivities) {
