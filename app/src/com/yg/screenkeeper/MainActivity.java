@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_SHIZUKU = 1001;
     private static final int REQ_PICK = 1002;
+    private static final int REQ_ACTIVITY = 1003;
 
     /* 配色 */
     private static final int C_BG = 0xFF0B1220;
@@ -220,6 +221,13 @@ public class MainActivity extends Activity {
             String pkg = data != null ? data.getStringExtra(AppPickerActivity.EXTRA_SELECTED) : null;
             if (pkg != null && !pkg.isEmpty()) {
                 Prefs.setTarget(this, pkg);
+            }
+            refresh();
+        } else if (requestCode == REQ_ACTIVITY && resultCode == RESULT_OK) {
+            String pkg = data != null ? data.getStringExtra(ActivityListActivity.EXTRA_PKG) : null;
+            String act = data != null ? data.getStringExtra(ActivityListActivity.EXTRA_ACTIVITY) : null;
+            if (pkg != null && !pkg.isEmpty()) {
+                Prefs.setTargetActivity(this, pkg, act == null ? "" : act);
             }
             refresh();
         }
@@ -423,6 +431,15 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 showGrabActivityNotice();
+            }
+        }));
+
+        LinearLayout row2b = row(card2);
+        row2b.addView(btn("列出 Activity", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivityForResult(
+                        new Intent(MainActivity.this, ActivityListActivity.class), REQ_ACTIVITY);
             }
         }));
 
@@ -663,16 +680,6 @@ public class MainActivity extends Activity {
             }
         }));
 
-        // 启动方式（二选一）
-        LinearLayout cardLaunch = card(root, "启动方式");
-        final TextView[] launchOpts = new TextView[2];
-
-        launchOpts[0] = launchOption("模糊启动", "monkey 模糊拉起", 0, launchOpts);
-        launchOpts[1] = launchOption("精确启动", "解析出 Activity 后 am start", 1, launchOpts);
-        cardLaunch.addView(launchOpts[0]);
-        cardLaunch.addView(launchOpts[1]);
-        refreshLaunchOptions(launchOpts);
-
         // 面板测试
         LinearLayout card4 = card(root, "面板测试");
         LinearLayout row4 = row(card4);
@@ -850,48 +857,12 @@ public class MainActivity extends Activity {
                     toast("还没读到页面");
                     return;
                 }
-                Prefs.setTarget(MainActivity.this, pkg);
-                Prefs.setLaunchActivity(MainActivity.this, cls == null ? "" : cls);
+                Prefs.setTargetActivity(MainActivity.this, pkg, cls == null ? "" : cls);
                 toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
                 refresh();
             }
         });
         toast("切到目标页面，点悬浮按钮抓取");
-    }
-
-    /* ==================== 启动方式二选一 ==================== */
-
-    private TextView launchOption(final String title, final String desc, final int mode,
-                                  final TextView[] all) {
-        final TextView tv = new TextView(this);
-        tv.setText(title + "\n" + desc);
-        tv.setTextSize(13);
-        tv.setLineSpacing(dp(2), 1f);
-        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
-        tv.setBackground(strokeBg(C_BG, 0xFF243449, 10, this));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, dp(4), 0, dp(4));
-        tv.setLayoutParams(lp);
-        tv.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Prefs.setLaunchMode(MainActivity.this, mode);
-                refreshLaunchOptions(all);
-                toast("已切换为「" + title + "」");
-            }
-        });
-        return tv;
-    }
-
-    private void refreshLaunchOptions(TextView[] all) {
-        int cur = Prefs.launchMode(this);
-        for (int i = 0; i < all.length; i++) {
-            if (all[i] == null) continue;
-            boolean sel = i == cur;
-            all[i].setTextColor(sel ? C_ACCENT : C_MUTED);
-            all[i].setBackground(strokeBg(sel ? 0xFF13263A : C_BG,
-                    sel ? C_ACCENT : 0xFF243449, 10, this));
-        }
     }
 
     /* ==================== 深色卡片弹窗（与包名弹窗同一套样式） ==================== */

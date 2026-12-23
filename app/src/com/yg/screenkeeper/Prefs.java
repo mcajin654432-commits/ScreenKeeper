@@ -14,8 +14,6 @@ public final class Prefs {
     public static final String KEY_TARGET = "target_pkg";
     public static final String KEY_PACKAGES = "pkg_list";
     public static final String KEY_AUTO_FRONT = "auto_front";
-    /** 启动方式：0 = monkey 模糊启动，1 = 解析精确 Activity 后 am start */
-    public static final String KEY_LAUNCH_MODE = "launch_mode";
     /** 抓取到的启动 Activity（类名，可空） */
     public static final String KEY_LAUNCH_ACTIVITY = "launch_activity";
     /** 「获取页面启动」须知是否已展示过（仅一次） */
@@ -48,8 +46,27 @@ public final class Prefs {
         return get(c).getString(KEY_TARGET, "");
     }
 
+    /**
+     * 设置目标（仅包名）。会清掉之前记录的 Activity ——
+     * 目标和 Activity 共用一个槽位，新的顶掉旧的。
+     */
     public static void setTarget(Context c, String pkg) {
-        get(c).edit().putString(KEY_TARGET, pkg == null ? "" : pkg).apply();
+        String p = pkg == null ? "" : pkg;
+        get(c).edit()
+                .putString(KEY_TARGET, p)
+                .putString(KEY_PACKAGES, p)
+                .putString(KEY_LAUNCH_ACTIVITY, "")
+                .apply();
+    }
+
+    /** 设置目标（包名 + 指定 Activity），同样独占这一个槽位 */
+    public static void setTargetActivity(Context c, String pkg, String cls) {
+        String p = pkg == null ? "" : pkg;
+        get(c).edit()
+                .putString(KEY_TARGET, p)
+                .putString(KEY_PACKAGES, p)
+                .putString(KEY_LAUNCH_ACTIVITY, cls == null ? "" : cls)
+                .apply();
     }
 
     /* ==================== 包名列表 ==================== */
@@ -129,14 +146,6 @@ public final class Prefs {
 
     public static void setGrabNoticeShown(Context c, boolean v) {
         get(c).edit().putBoolean(KEY_GRAB_NOTICE, v).apply();
-    }
-
-    public static int launchMode(Context c) {
-        return get(c).getInt(KEY_LAUNCH_MODE, 0);
-    }
-
-    public static void setLaunchMode(Context c, int mode) {
-        get(c).edit().putInt(KEY_LAUNCH_MODE, mode == 1 ? 1 : 0).apply();
     }
 
     public static boolean autoFront(Context c) {

@@ -161,8 +161,7 @@ public class KeepService extends Service {
         // 表现就是"黑屏一秒就亮"。
         if (Prefs.autoFront(this) && !target.isEmpty()) {
             Log.append(this, "先拉起目标应用: " + target + "\n");
-            DisplayController.launch(target, Prefs.launchMode(this),
-                    Prefs.launchActivity(this));
+            DisplayController.launch(target, Prefs.launchActivity(this));
         }
 
         setStatus("准备关面板…");
@@ -369,8 +368,7 @@ public class KeepService extends Service {
                 && !DisplayController.isSystemUiForeground(top)
                 && !PanelPower.userPoweredOff(this)) {
             if (relaunchCount < 8 || System.currentTimeMillis() - startedAt < 60000) {
-                DisplayController.launch(target, Prefs.launchMode(this),
-                        Prefs.launchActivity(this));
+                DisplayController.launch(target, Prefs.launchActivity(this));
                 relaunchCount++;
                 Log.append(this, "回前台 " + target + "（原 " + (top.isEmpty() ? "?" : top) + "）\n");
             }
