@@ -343,6 +343,14 @@ public final class Main {
                     setPower(true);
                 } catch (Throwable ignored) {
                 }
+                // 直接在本进程（shell 身份）发唤醒键：避免再绕一次 Shizuku 拉起
+                // input 进程，按电源键后能更快亮屏。
+                try {
+                    Process p = Runtime.getRuntime().exec(
+                            new String[]{"/system/bin/input", "keyevent", "224"});
+                    p.waitFor();
+                } catch (Throwable ignored) {
+                }
             }
         }, "restore-on-exit"));
     }

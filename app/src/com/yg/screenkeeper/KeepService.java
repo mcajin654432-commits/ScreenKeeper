@@ -36,7 +36,7 @@ public class KeepService extends Service {
     public static final String EXTRA_MODE = "mode";
 
     /** 刚关屏后的保护期：这段时间内不判断退出信号，避免瞬态误判 */
-    private static final long EXIT_GUARD_MS = 8000;
+    private static final long EXIT_GUARD_MS = 1000;
 
     /** 拉起目标应用后等多久再关面板（等它真正进前台） */
     private static final long LAUNCH_SETTLE_MS = 1800;
@@ -84,16 +84,12 @@ public class KeepService extends Service {
             String a = intent == null ? "" : intent.getAction();
             if (!Intent.ACTION_SCREEN_OFF.equals(a)) return;
             if (panelOffAt <= 0) return;
-            if (System.currentTimeMillis() - panelOffAt < EXIT_GUARD_MS) return;
             if (!running) return;
 
-            // 双校验：广播 + 电源状态。
-            // 有些 ROM 在我们自己 setDisplayPowerMode 时也会发 SCREEN_OFF，
-            // 加一道"系统确实进入休眠"的确认，避免自己把自己判成用户退出。
-            // 但广播本身就是强信号，所以读不到状态时也认（宁可退出，不留黑屏）。
-            boolean confirmed = PanelPower.userPoweredOff(KeepService.this);
-            Log.append(KeepService.this, "收到 ACTION_SCREEN_OFF（poweredOff=" + confirmed
-                    + "）→ 结束守护并撤销保活\n");
+            // ACTION_SCREEN_OFF 是受保护的系统广播，只有系统能发，收到即代表系统休眠。
+            // 这里不再同步查 dumpsys，也不设保护期，避免刚关屏就按电源键被吞掉、
+            // 同时避免主线程被 Shizuku 调用卡住。
+            Log.append(KeepService.this, "收到 ACTION_SCREEN_OFF → 结束守护并撤销保活\n");
             Prefs.setKeepAliveRevoked(KeepService.this, true);
             handler.post(new Runnable() {
                 @Override
@@ -120,7 +116,7 @@ public class KeepService extends Service {
             IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
             f.addAction(Intent.ACTION_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(screenRx, f, Context.RECEIVER_NOT_EXPORTED);
+                registerReceiver(screenRx, f, Context.RECEIVER_EXPORTED);
             } else {
                 registerReceiver(screenRx, f);
             }
@@ -148,35 +144,47 @@ public class KeepService extends Service {
         panelOffAt = 0;
 
         acquireWakeLock();
-        DisplayController.backupTimeout(this);
-        DisplayController.backupDisplaySettings(this);
-        String keepLog = DisplayController.applyKeepAlive(this);
+        setStatus("准备启动…");
+        updateNotification(buildNotification("准备启动…"));
 
-        final java.util.List<String> pkgs = Prefs.packages(this);
-        final String target = pkgs.isEmpty() ? "" : pkgs.get(0);
-
-        // ★ 顺序很重要：必须先拉起目标应用，等它真正进前台，再关面板。
-        // 反过来做的话，launch() 走的 monkey 会让系统认为有用户交互，
-        // PowerManager 收到 user activity 就把刚关掉的面板又点亮——
-        // 表现就是"黑屏一秒就亮"。
-        if (Prefs.autoFront(this) && !target.isEmpty()) {
-            Log.append(this, "先拉起目标应用: " + target + "\n");
-            DisplayController.launch(target, Prefs.launchActivity(this));
-        }
-
-        setStatus("准备关面板…");
-        updateNotification(buildNotification("准备关面板…"));
-
-        // 等目标应用稳定到前台，再关面板
-        handler.postDelayed(new Runnable() {
+        // 所有会调 Shizuku 的重活放后台线程：onStartCommand 跑在主线程，
+        // 之前 applyKeepAlive / launch / hold 都在主线程，会卡住界面和按键响应。
+        new Thread(new Runnable() {
             @Override
             public void run() {
-                if (!running) return;
-                turnPanelOffAndStart();
-            }
-        }, LAUNCH_SETTLE_MS);
+                try {
+                    DisplayController.backupTimeout(KeepService.this);
+                    DisplayController.backupDisplaySettings(KeepService.this);
+                    String keepLog = DisplayController.applyKeepAlive(KeepService.this);
+                    if (!running) return;
 
-        Log.append(this, "START targets=" + pkgs + "\n" + keepLog);
+                    final java.util.List<String> pkgs = Prefs.packages(KeepService.this);
+                    final String target = pkgs.isEmpty() ? "" : pkgs.get(0);
+
+                    // 先拉起目标应用，等它稳定，再关面板
+                    if (Prefs.autoFront(KeepService.this) && !target.isEmpty()) {
+                        Log.append(KeepService.this, "先拉起目标应用: " + target + "\n");
+                        DisplayController.launch(target, Prefs.launchActivity(KeepService.this));
+                    }
+                    if (!running) return;
+
+                    setStatus("准备关面板…");
+                    updateNotification(buildNotification("准备关面板…"));
+                    Log.append(KeepService.this, "START targets=" + pkgs + "\n" + keepLog);
+
+                    handler.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!running) return;
+                            turnPanelOffAndStart();
+                        }
+                    }, LAUNCH_SETTLE_MS);
+                } catch (Throwable t) {
+                    Log.append(KeepService.this, "ERR 启动: " + t + "\n");
+                }
+            }
+        }, "keep-prepare").start();
+
         return START_STICKY;
     }
 
@@ -184,25 +192,29 @@ public class KeepService extends Service {
      * 关面板并启动巡检。单独抽出来是因为它要在"目标应用已进前台"之后才执行。
      */
     private void turnPanelOffAndStart() {
-        Shell.Result off = PanelPower.hold(this);
-        if (!off.ok()) {
-            setStatus("面板关闭失败: " + off.text());
-            Log.append(this, "ERR 面板关闭失败: " + off.text() + "\n");
-            // 关不上就别硬撑，直接收尾，避免停在半吊子状态
-            stopAll(false);
-            stopSelf();
-            return;
-        }
-        Log.append(this, "OK 面板已断电\n");
-        // 关面板这一刻重新计时：退出检测的保护期从"真正关掉"开始算
-        panelOffAt = System.currentTimeMillis();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (!running) return;
+                Shell.Result off = PanelPower.hold(KeepService.this);
+                if (!off.ok()) {
+                    Log.append(KeepService.this, "ERR 面板关闭失败: " + off.text() + "\n");
+                    setStatus("面板关闭失败: " + off.text());
+                    stopAll(false);
+                    stopSelf();
+                    return;
+                }
+                Log.append(KeepService.this, "OK 面板已断电\n");
+                panelOffAt = System.currentTimeMillis();
 
-        String target = Prefs.target(this);
-        setStatus("面板已断电 · 目标=" + (target.isEmpty() ? "未设置" : target));
-        updateNotification(buildNotification(getStatusLine()));
+                String target = Prefs.target(KeepService.this);
+                setStatus("面板已断电 · 目标=" + (target.isEmpty() ? "未设置" : target));
+                updateNotification(buildNotification(getStatusLine()));
 
-        startMonitor();
-        startExitWatcher();
+                startMonitor();
+                startExitWatcher();
+            }
+        }, "turn-off-panel").start();
     }
 
     /* ==================== 保活 ==================== */
@@ -465,7 +477,6 @@ public class KeepService extends Service {
      * @param revokeKeepAlive true = 连同保活措施一起撤销（用户按电源键退出时用）
      */
     private void stopAll(boolean revokeKeepAlive) {
-        boolean was = running;
         monitorRun = false;
         exitWatchRun = false;
         if (monitor != null) monitor.interrupt();
@@ -473,24 +484,26 @@ public class KeepService extends Service {
         if (exitWatcher != null) exitWatcher.interrupt();
         exitWatcher = null;
 
-        // ★ 亮屏是最高优先级，先做，别被后面的清理拖住。
-        // releaseHold() 只是 destroy 进程（快），真正让面板亮的是 onOnce()。
-        // 但 onOnce() 要起 app_process，1 秒多，所以：
-        //   1) 先 releaseHold
-        //   2) 立刻发一个最快的 shell WAKEUP（几十毫秒）
-        //   3) onOnce 与清理并行
-        PanelPower.releaseHold();
-        PanelPower.wakeNow();
-
         running = false;
         setStatus(revokeKeepAlive ? "已停止，保活已撤销" : "已停止");
         Log.append(this, "STOP revokeKeepAlive=" + revokeKeepAlive + "\n");
 
-        // 清理全部扔到后台，不阻塞界面和亮屏
+        // 全部收尾动作放后台线程：释放 hold → 立刻亮屏 → 再跑 on 确认 / 还原设置 / 撤销保活。
+        // 之前 releaseHold + wakeNow 在主线程跑，Shizuku 调用会卡住界面和按键响应。
         final boolean revoke = revokeKeepAlive;
         new Thread(new Runnable() {
             @Override
             public void run() {
+                try {
+                    PanelPower.releaseHold();
+                } catch (Throwable t) {
+                    Log.append(KeepService.this, "ERR releaseHold: " + t + "\n");
+                }
+                try {
+                    PanelPower.wakeNow();
+                } catch (Throwable t) {
+                    Log.append(KeepService.this, "ERR wakeNow: " + t + "\n");
+                }
                 try {
                     PanelPower.onOnce(KeepService.this);
                 } catch (Throwable t) {
@@ -507,10 +520,10 @@ public class KeepService extends Service {
                     } catch (Throwable ignored) {
                     }
                 }
+                releaseWakeLock();
             }
         }, "stop-cleanup").start();
 
-        releaseWakeLock();
         try {
             stopForeground(true);
         } catch (Throwable ignored) {

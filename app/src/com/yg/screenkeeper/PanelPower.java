@@ -1,6 +1,7 @@
 package com.yg.screenkeeper;
 
 import android.content.Context;
+import android.os.PowerManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -299,15 +300,29 @@ public final class PanelPower {
      * 所以"Asleep / false"才代表用户主动想退出。
      */
     public static boolean userPoweredOff(Context ctx) {
+        // 首选进程内直接问 PowerManager，不走 shell、不跨进程：
+        // 面板被 setDisplayPowerMode 关掉时 isInteractive() 仍是 true；
+        // 用户按电源键让系统休眠后变成 false。开销几乎为零，适合每秒轮询。
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager)
+                    ctx.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                boolean interactive = pm.isInteractive();
+                lastPowerDump = "isInteractive=" + interactive;
+                return !interactive;
+            }
+        } catch (Throwable t) {
+            lastPowerDump = "isInteractive err: " + t;
+        }
+
+        // 兜底：进程内拿不到再走 shell
         if (!Shell.ready()) return false;
         Shell.Result r = Shell.exec("dumpsys power | grep -E 'mWakefulness|mIsInteractive'");
         String t = r.out == null ? "" : r.out;
         lastPowerDump = t;
-        if (t.isEmpty()) return false;   // 读不到就不判断，避免误判
+        if (t.isEmpty()) return false;
 
-        // 注意真机输出用的是冒号：mIsInteractive: true
-        // 不同版本/ROM 也可能是等号，两种都认
-        if (t.contains("mWakefulness=Asleep") || t.contains("mWakefulness= Drowsy")) return true;
+        if (t.contains("mWakefulness=Asleep")) return true;
         if (t.contains("mWakefulness=Dozing")) return true;
         if (t.contains("mIsInteractive=false") || t.contains("mIsInteractive: false")) return true;
         return false;
