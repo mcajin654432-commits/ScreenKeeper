@@ -161,6 +161,11 @@ public final class Prefs {
         return out;
     }
 
+    /** 清空历史（下次打开"获取页面启动"时调用） */
+    public static void clearActivityHistory(Context c) {
+        get(c).edit().putString(KEY_ACTIVITY_HISTORY, "").apply();
+    }
+
     public static void pushActivityHistory(Context c, String pkg, String act) {
         if (pkg == null || pkg.isEmpty()) return;
         String entry = pkg + "|" + (act == null ? "" : act);

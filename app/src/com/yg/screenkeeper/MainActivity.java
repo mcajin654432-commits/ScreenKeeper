@@ -847,32 +847,19 @@ public class MainActivity extends Activity {
                     Uri.parse("package:" + getPackageName())));
             return;
         }
-        // 悬浮面板：拖动条 + 抓取按钮 + 最近 5 次记录
+
+        // 每次重新打开「获取页面启动」：清空上一次的历史记录
+        Prefs.clearActivityHistory(this);
+
+        // 自动获取当前页面并记录（无需点抓取按钮）
+        captureCurrentActivity();
+
+        // 悬浮面板：圆形十字拖动 + 清空 + 抓取按钮 + 历史列表
         GrabOverlay.show(this,
                 new Runnable() {
                     @Override
                     public void run() {
-                        String pkg = KeeperAccessibilityService.lastPackage();
-                        String cls = KeeperAccessibilityService.lastClass();
-                        // 兜底：无障碍没读到合法 Activity 时，用 dumpsys topResumedActivity
-                        if (pkg == null || pkg.isEmpty() || cls == null || cls.isEmpty()) {
-                            String comp = DisplayController.currentTopActivityComponent();
-                            if (comp != null && comp.contains("/")) {
-                                String[] parts = comp.split("/", 2);
-                                pkg = parts[0];
-                                String c = parts[1];
-                                if (c.startsWith(".")) c = pkg + c;
-                                cls = c;
-                            }
-                        }
-                        if (pkg == null || pkg.isEmpty()) {
-                            toast("还没读到页面");
-                            return;
-                        }
-                        Prefs.pushActivityHistory(MainActivity.this, pkg, cls == null ? "" : cls);
-                        // 只刷新面板历史，不重建窗口
-                        GrabOverlay.refreshHistory();
-                        toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
+                        captureCurrentActivity();
                     }
                 },
                 new GrabOverlay.Callback() {
@@ -887,7 +874,30 @@ public class MainActivity extends Activity {
                     }
                 },
                 null);
-        toast("点悬浮面板的「抓取当前页面」记录当前页");
+    }
+
+    /** 读取当前前台 Activity，写入历史并刷新面板 */
+    private void captureCurrentActivity() {
+        String pkg = KeeperAccessibilityService.lastPackage();
+        String cls = KeeperAccessibilityService.lastClass();
+        // 兜底：无障碍没读到合法 Activity 时，用 dumpsys topResumedActivity
+        if (pkg == null || pkg.isEmpty() || cls == null || cls.isEmpty()) {
+            String comp = DisplayController.currentTopActivityComponent();
+            if (comp != null && comp.contains("/")) {
+                String[] parts = comp.split("/", 2);
+                pkg = parts[0];
+                String c = parts[1];
+                if (c.startsWith(".")) c = pkg + c;
+                cls = c;
+            }
+        }
+        if (pkg == null || pkg.isEmpty()) {
+            toast("还没读到页面");
+            return;
+        }
+        Prefs.pushActivityHistory(MainActivity.this, pkg, cls == null ? "" : cls);
+        GrabOverlay.refreshHistory();
+        toast("已记录：" + pkg + (cls == null || cls.isEmpty() ? "" : " / " + cls));
     }
 
     /* ==================== 深色卡片弹窗（与包名弹窗同一套样式） ==================== */

@@ -88,14 +88,64 @@ public final class GrabOverlay {
             root.setBackground(bg(0xFF131C2B, 14, app));
             root.setPadding(dp(app, 10), dp(app, 8), dp(app, 10), dp(app, 10));
 
-            // ---- 拖动条 ----
-            TextView drag = new TextView(app);
-            drag.setText("⋮⋮");
-            drag.setTextSize(14);
-            drag.setTextColor(Color.parseColor("#7C8DA6"));
-            drag.setGravity(Gravity.CENTER);
-            drag.setPadding(0, dp(app, 2), 0, dp(app, 2));
-            root.addView(drag, new LinearLayout.LayoutParams(-1, dp(app, 22)));
+            // ---- 顶部按钮行：圆形十字拖动按钮 + 清空按钮 ----
+            LinearLayout topRow = new LinearLayout(app);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams trlp = new LinearLayout.LayoutParams(-1, -2);
+            trlp.setMargins(0, 0, 0, dp(app, 4));
+            root.addView(topRow, trlp);
+
+            // 圆形十字按钮（长按拖动悬浮窗）
+            GradientDrawable circleBg = new GradientDrawable();
+            circleBg.setShape(GradientDrawable.OVAL);
+            circleBg.setColor(Color.parseColor("#1B2839"));
+            circleBg.setStroke(Math.max(1, Math.round(app.getResources().getDisplayMetrics().density)),
+                    Color.parseColor("#4CC2FF"));
+            // 自绘：圆形底 + 十字（两条矩形）
+            final int cSize = dp(app, 30);
+            final int armW = Math.max(2, dp(app, 3));
+            final int armL = dp(app, 14);
+            View drag = new View(app) {
+                @Override
+                protected void onDraw(android.graphics.Canvas canvas) {
+                    super.onDraw(canvas);
+                    android.graphics.Paint p = new android.graphics.Paint();
+                    p.setColor(Color.parseColor("#4CC2FF"));
+                    p.setAntiAlias(true);
+                    float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                    canvas.drawRoundRect(cx - armL / 2f, cy - armW / 2f,
+                            cx + armL / 2f, cy + armW / 2f, armW / 2f, armW / 2f, p);
+                    canvas.drawRoundRect(cx - armW / 2f, cy - armL / 2f,
+                            cx + armW / 2f, cy + armL / 2f, armW / 2f, armW / 2f, p);
+                }
+            };
+            drag.setBackground(circleBg);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(cSize, cSize);
+            dlp.setMargins(0, 0, dp(app, 8), 0);
+            topRow.addView(drag, dlp);
+
+            // 清空按钮
+            TextView clear = new TextView(app);
+            clear.setText("清空");
+            clear.setTextSize(11);
+            clear.setTextColor(Color.parseColor("#C9D6E8"));
+            clear.setGravity(Gravity.CENTER);
+            clear.setPadding(dp(app, 8), dp(app, 4), dp(app, 8), dp(app, 4));
+            GradientDrawable clearBg = new GradientDrawable();
+            clearBg.setColor(Color.parseColor("#1B2839"));
+            clearBg.setCornerRadius(8 * app.getResources().getDisplayMetrics().density);
+            clearBg.setStroke(Math.max(1, Math.round(app.getResources().getDisplayMetrics().density)),
+                    Color.parseColor("#243449"));
+            clear.setBackground(clearBg);
+            clear.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    Prefs.clearActivityHistory(app);
+                    refreshHistory();
+                }
+            });
+            topRow.addView(clear, new LinearLayout.LayoutParams(-2, dp(app, 30)));
 
             // ---- 抓取按钮 ----
             TextView grab = new TextView(app);
