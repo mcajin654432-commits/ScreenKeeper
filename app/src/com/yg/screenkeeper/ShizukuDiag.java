@@ -300,6 +300,13 @@ public final class ShizukuDiag {
             sb.append("软件问题：application metaData 缺少 moe.shizuku.client.V3_SUPPORT，"
                     + "Shizuku 的授权管理列表不会显示本应用（该 meta-data 必须放在 <application> 下）。\n");
         }
+        if (selfProv != null
+                && !"android.permission.INTERACT_ACROSS_USERS_FULL".equals(selfProv.readPermission)) {
+            sb.append("软件问题：ShizukuProvider 的 android:permission 不是 "
+                    + "android.permission.INTERACT_ACROSS_USERS_FULL（当前="
+                    + selfProv.readPermission + "）。Shizuku 以 shell(uid 2000) 调用本 provider 时会被拒，"
+                    + "binder 送不到本应用。\n");
+        }
         if (!ping) {
             sb.append("binder 未收到：本应用从未拿到 Shizuku binder。可能：\n"
                     + "  1) 新装/更新本应用后 Shizuku 服务还没向它分发 binder——打开 Shizuku 重启服务一次，"
