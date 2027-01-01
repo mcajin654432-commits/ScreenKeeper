@@ -36,23 +36,26 @@ public final class LogExport {
     private LogExport() {
     }
 
-    private static String fileName() {
+    private static String fileName(String prefix) {
         SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US);
-        return "ScreenKeeper-log-" + f.format(new Date()) + ".txt";
+        return prefix + f.format(new Date()) + ".txt";
     }
 
     public static Result export(Context ctx) {
-        Result r = new Result();
+        return exportText(ctx, "ScreenKeeper-log-", buildContent(ctx));
+    }
 
-        String content = buildContent(ctx);
-        if (content.isEmpty()) {
-            content = "(日志为空)\n";
+    /** 以指定文件名前缀导出一段文本到 Download/（复用同一套三条路径） */
+    public static Result exportText(Context ctx, String prefix, String content) {
+        Result r = new Result();
+        if (content == null || content.isEmpty()) {
+            content = "(空)\n";
         }
 
         // ---- 1) MediaStore 优先 ----
         // 实测 /sdcard/Download 是 drwxrws--- media_rw，shell(uid=2000) 不在该组，写不进去。
         // MediaStore 由系统代写，Android 10+ 不需要任何存储权限，最稳。
-        String ms = writeViaMediaStore(ctx, content);
+        String ms = writeViaMediaStore(ctx, prefix, content);
         if (ms != null) {
             r.ok = true;
             r.path = ms;
@@ -63,7 +66,7 @@ public final class LogExport {
 
         // ---- 2) Shizuku shell 直接写（部分设备 shell 有写权限）----
         if (Shell.ready()) {
-            String name = fileName();
+            String name = fileName(prefix);
             String remote = "/sdcard/Download/" + name;
             if (writeViaShell(ctx, content, remote)) {
                 r.ok = true;
@@ -75,7 +78,7 @@ public final class LogExport {
         }
 
         // ---- 3) App 外部私有目录 ----
-        String ext = writeToExternalPrivate(ctx, content);
+        String ext = writeToExternalPrivate(ctx, prefix, content);
         if (ext != null) {
             r.ok = true;
             r.path = ext;
@@ -151,13 +154,13 @@ public final class LogExport {
 
     /* ==================== 2) MediaStore ==================== */
 
-    private static String writeViaMediaStore(Context ctx, String content) {
+    private static String writeViaMediaStore(Context ctx, String prefix, String content) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null;
         OutputStream os = null;
         try {
             ContentResolver cr = ctx.getContentResolver();
             ContentValues cv = new ContentValues();
-            String name = fileName();
+            String name = fileName(prefix);
             cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
             cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
@@ -185,12 +188,12 @@ public final class LogExport {
 
     /* ==================== 3) 外部私有目录 ==================== */
 
-    private static String writeToExternalPrivate(Context ctx, String content) {
+    private static String writeToExternalPrivate(Context ctx, String prefix, String content) {
         try {
             File dir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (dir == null) dir = ctx.getFilesDir();
             if (!dir.exists() && !dir.mkdirs()) return null;
-            File f = new File(dir, fileName());
+            File f = new File(dir, fileName(prefix));
             FileOutputStream fo = new FileOutputStream(f);
             fo.write(content.getBytes("UTF-8"));
             fo.close();

@@ -55,6 +55,33 @@ public class GuideActivity extends Activity {
     private TextView tvStep6;
     private Button btnAction;
     private Button btnSkip;
+    private Button btnExport;
+
+    private final Shizuku.OnBinderReceivedListener binderListener =
+            new Shizuku.OnBinderReceivedListener() {
+                @Override
+                public void onBinderReceived() {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            refresh();
+                        }
+                    });
+                }
+            };
+
+    private final Shizuku.OnBinderDeadListener deadListener =
+            new Shizuku.OnBinderDeadListener() {
+                @Override
+                public void onBinderDead() {
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            refresh();
+                        }
+                    });
+                }
+            };
 
     private final Shizuku.OnRequestPermissionResultListener permListener =
             new Shizuku.OnRequestPermissionResultListener() {
@@ -92,8 +119,11 @@ public class GuideActivity extends Activity {
         }
 
         setContentView(buildUi());
+        ShizukuDiag.install(this);
         try {
             Shizuku.addRequestPermissionResultListener(permListener);
+            Shizuku.addBinderReceivedListener(binderListener);
+            Shizuku.addBinderDeadListener(deadListener);
         } catch (Throwable ignored) {
         }
         refresh();
@@ -109,6 +139,8 @@ public class GuideActivity extends Activity {
     protected void onDestroy() {
         try {
             Shizuku.removeRequestPermissionResultListener(permListener);
+            Shizuku.removeBinderReceivedListener(binderListener);
+            Shizuku.removeBinderDeadListener(deadListener);
         } catch (Throwable ignored) {
         }
         super.onDestroy();
@@ -173,6 +205,28 @@ public class GuideActivity extends Activity {
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, dp(52));
         alp.setMargins(0, dp(20), 0, dp(10));
         root.addView(btnAction, alp);
+
+        btnExport = new Button(this);
+        btnExport.setText("导出 ADB 权限日志");
+        btnExport.setAllCaps(false);
+        btnExport.setTextSize(13);
+        btnExport.setTextColor(TEXT);
+        GradientDrawable exBg = new GradientDrawable();
+        exBg.setColor(CARD);
+        exBg.setCornerRadius(12 * getResources().getDisplayMetrics().density);
+        exBg.setStroke(Math.max(1, Math.round(getResources().getDisplayMetrics().density)),
+                Color.parseColor("#243449"));
+        btnExport.setBackground(exBg);
+        btnExport.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                LogExport.Result r = ShizukuDiag.export(GuideActivity.this);
+                toast(r.message);
+            }
+        });
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-1, dp(44));
+        elp.setMargins(0, 0, 0, dp(10));
+        root.addView(btnExport, elp);
 
         btnSkip = new Button(this);
         btnSkip.setText("跳过，直接进入");
@@ -337,13 +391,16 @@ public class GuideActivity extends Activity {
         }
 
         if (!shizukuRunning) {
+            ShizukuDiag.event("未运行 → 打开 Shizuku 应用");
             openApp("moe.shizuku.privileged.api");
             return;
         }
         if (!shizukuGranted) {
             try {
+                ShizukuDiag.event("调用 Shizuku.requestPermission(" + REQ_SHIZUKU + ")");
                 Shizuku.requestPermission(REQ_SHIZUKU);
             } catch (Throwable t) {
+                ShizukuDiag.event("requestPermission 异常: " + t);
                 toast("请求失败: " + t.getMessage());
             }
             return;

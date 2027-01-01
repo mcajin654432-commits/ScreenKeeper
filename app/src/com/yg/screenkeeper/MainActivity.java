@@ -147,6 +147,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(buildRoot());
+        ShizukuDiag.install(this);
 
         try {
             Shizuku.addRequestPermissionResultListener(permListener);
@@ -758,8 +759,10 @@ public class MainActivity extends Activity {
                 refresh();
                 return;
             }
+            ShizukuDiag.event("MainActivity 调用 Shizuku.requestPermission(" + REQ_SHIZUKU + ")");
             Shizuku.requestPermission(REQ_SHIZUKU);
         } catch (Throwable t) {
+            ShizukuDiag.event("MainActivity requestPermission 异常: " + t);
             toast("请求失败");
         }
     }
